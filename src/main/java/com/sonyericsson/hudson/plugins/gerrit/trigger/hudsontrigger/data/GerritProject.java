@@ -37,9 +37,12 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 import jenkins.model.Jenkins;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.kohsuke.stapler.AncestorInPath;
 import org.kohsuke.stapler.DataBoundConstructor;
 import org.kohsuke.stapler.DataBoundSetter;
@@ -54,6 +57,8 @@ import com.sonymobile.tools.gerrit.gerritevents.dto.attr.Change;
  * @author Robert Sandell &lt;robert.sandell@sonyericsson.com&gt;
  */
 public class GerritProject implements Describable<GerritProject> {
+    private static final Logger logger = LoggerFactory.getLogger(GerritProject.class);
+
     /** Magical file name which represents the commit message. */
     private static final String MAGIC_FILE_NAME_COMMIT_MSG = "/COMMIT_MSG";
     /** Magical file name which represents the merge list of a merge commit. */
@@ -69,6 +74,7 @@ public class GerritProject implements Describable<GerritProject> {
     private List<Hashtag> hashtags;
     private List<FilePath> forbiddenFilePaths;
     private boolean disableStrictForbiddenFileVerification;
+    private transient boolean invalidConfigurationReported;
 
     /**
      * Default empty constructor.
@@ -286,6 +292,9 @@ public class GerritProject implements Describable<GerritProject> {
      * @return true is the rules match.
      */
     public boolean isInteresting(Change change) {
+        if (!isConfigurationValid()) {
+            return false;
+        }
         if (compareType.matches(pattern, change.getProject())) {
             for (Branch b : branches) {
                 if (b.isInteresting(change.getBranch())) {
@@ -294,6 +303,42 @@ public class GerritProject implements Describable<GerritProject> {
             }
         }
         return false;
+    }
+
+    /**
+     * Checks required fields before matching, including forbidden rules so invalid exclusions cannot allow a build.
+     *
+     * @return true if the project rule can safely be evaluated.
+     */
+    private synchronized boolean isConfigurationValid() {
+        boolean valid = compareType != null && pattern != null && branches != null
+                && !hasIncompleteRules(branches, Branch::getCompareType, Branch::getPattern)
+                && !hasIncompleteRules(topics, Topic::getCompareType, Topic::getPattern)
+                && !hasIncompleteRules(hashtags, Hashtag::getCompareType, Hashtag::getPattern)
+                && !hasIncompleteRules(filePaths, FilePath::getCompareType, FilePath::getPattern)
+                && !hasIncompleteRules(forbiddenFilePaths, FilePath::getCompareType, FilePath::getPattern);
+        if (!valid && !invalidConfigurationReported) {
+            logger.warn("Ignoring invalid Gerrit project rule for pattern '{}': branches must be configured, "
+                    + "and every project, branch, topic, hashtag and file rule must have a comparison type "
+                    + "and pattern. This warning is only reported once per project rule instance.", pattern);
+            invalidConfigurationReported = true;
+        }
+        return valid;
+    }
+
+    /**
+     * Checks for null entries and missing comparison settings in an optional rule list.
+     *
+     * @param rules the rules, or null if no optional rules are configured.
+     * @param typeGetter the comparison type getter.
+     * @param patternGetter the pattern getter.
+     * @param <T> the rule type.
+     * @return true if any configured rule is incomplete.
+     */
+    private static <T> boolean hasIncompleteRules(List<T> rules, Function<T, CompareType> typeGetter,
+                                                 Function<T, String> patternGetter) {
+        return rules != null && rules.stream().anyMatch(rule ->
+                rule == null || typeGetter.apply(rule) == null || patternGetter.apply(rule) == null);
     }
 
     /**
