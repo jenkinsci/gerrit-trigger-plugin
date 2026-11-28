@@ -279,4 +279,26 @@ class ManualTriggerActionTest {
             assertEquals("http://gerrit/100", url);
         }
     }
+
+    /**
+     * Tests {@link ManualTriggerAction#getGerritUrl(net.sf.json.JSONObject, String)} without a URL in the event
+     * info and with a null server name, falling back to the first enabled server.
+     */
+    @Test
+    void testGetGerritUrlJsonNoUrlNullServerFallsBackToFirstEnabledServer() {
+        JSONObject change = new JSONObject();
+        change.put("number", "100");
+        try (MockedStatic<PluginImpl> pluginMockedStatic = mockStatic(PluginImpl.class)) {
+            GerritServer server = mock(GerritServer.class);
+            when(server.getName()).thenReturn("firstServer");
+            when(server.getConfig()).thenReturn(Setup.createConfig());
+            pluginMockedStatic.when(PluginImpl::getServers_).thenReturn(List.of(server));
+            pluginMockedStatic.when(() -> PluginImpl.getServer_(or(isNull(), any(String.class)))).thenReturn(server);
+
+            ManualTriggerAction action = new ManualTriggerAction();
+            String url = action.getGerritUrl(change, null);
+
+            assertEquals("http://gerrit/100", url);
+        }
+    }
 }
