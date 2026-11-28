@@ -268,7 +268,9 @@ public class GerritServer implements Describable<GerritServer>, Action {
      */
     public GerritQueryHandler getQueryHandler() {
         if (gerritQueryHnadler == null) {
-            if (config.isUseHttpsPoller()) {
+            // Prefer REST when the REST API is configured, and keep using it when HTTPS
+            // polling is enabled since that mode requires HTTP credentials anyway.
+            if (config.isUseRestApi() || config.isUseHttpsPoller()) {
                 gerritQueryHnadler = new GerritRestQueryHandler(config);
             } else {
                 gerritQueryHnadler = new GerritQueryHandler(config);
