@@ -26,13 +26,21 @@ package com.sonyericsson.hudson.plugins.gerrit.trigger.hudsontrigger.data;
 import com.sonymobile.tools.gerrit.gerritevents.dto.attr.Change;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.jvnet.hudson.test.LogRecorder;
 
+import java.util.Collections;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.function.Consumer;
+import java.util.logging.Level;
 
 /**
  * Testing different scenarios if they are interesting.
@@ -52,6 +60,75 @@ class GerritProjectInterestingTest {
     void testInteresting(GerritProject config, Change change, boolean expected) {
         assertEquals(expected, config.isInteresting(
                 change));
+    }
+
+    /**
+     * Incomplete filters invalidate the whole project rule, including forbidden file filters.
+     *
+     * @param configure the incomplete configuration to apply.
+     */
+    @ParameterizedTest
+    @MethodSource("incompleteConfigurations")
+    void testIncompleteConfiguration(Consumer<GerritProject> configure) {
+        GerritProject config = new GerritProject(CompareType.PLAIN, "project",
+                List.of(new Branch(CompareType.PLAIN, "master")), null, null, null, false);
+        configure.accept(config);
+        Change change = new Change();
+        change.setProject("project");
+        change.setBranch("master");
+        assertFalse(config.isInteresting(change));
+        assertFalse(config.isInteresting(change, () -> fail("Invalid rules must not fetch files")));
+    }
+
+    /**
+     * Supplies missing settings and null entries for each supported filter type.
+     *
+     * @return incomplete configurations.
+     */
+    static List<Consumer<GerritProject>> incompleteConfigurations() {
+        return List.of(
+                p -> p.setCompareType(null),
+                p -> p.setPattern(null),
+                p -> p.setBranches(null),
+                p -> p.setBranches(Collections.singletonList(null)),
+                p -> p.setBranches(List.of(new Branch(null, "master"))),
+                p -> p.setBranches(List.of(new Branch(CompareType.PLAIN, null))),
+                p -> p.setTopics(Collections.singletonList(null)),
+                p -> p.setTopics(List.of(new Topic(null, "topic"))),
+                p -> p.setTopics(List.of(new Topic(CompareType.PLAIN, null))),
+                p -> p.setHashtags(Collections.singletonList(null)),
+                p -> p.setHashtags(List.of(new Hashtag(null, "hashtag"))),
+                p -> p.setHashtags(List.of(new Hashtag(CompareType.PLAIN, null))),
+                p -> p.setFilePaths(Collections.singletonList(null)),
+                p -> p.setFilePaths(List.of(new FilePath(null, "file"))),
+                p -> p.setFilePaths(List.of(new FilePath(CompareType.PLAIN, null))),
+                p -> p.setForbiddenFilePaths(Collections.singletonList(null)),
+                p -> p.setForbiddenFilePaths(List.of(new FilePath(null, "file"))),
+                p -> p.setForbiddenFilePaths(List.of(new FilePath(CompareType.PLAIN, null))));
+    }
+
+    /**
+     * Repeated events only warn once, and corrected configuration is evaluated again.
+     */
+    @Test
+    void testInvalidConfigurationWarnsOnceAndCanBeCorrected() {
+        GerritProject config = new GerritProject(null, "project",
+                List.of(new Branch(CompareType.PLAIN, "master")), null, null, null, false);
+        Change change = new Change();
+        change.setProject("project");
+        change.setBranch("master");
+        final int eventCount = 1000;
+        try (LogRecorder logs = new LogRecorder()) {
+            logs.record(GerritProject.class, Level.WARNING).capture(eventCount);
+            for (int i = 0; i < eventCount; i++) {
+                assertFalse(config.isInteresting(change));
+            }
+            assertEquals(1, logs.getRecords().size());
+            assertTrue(logs.getMessages().get(0).contains("Ignoring invalid Gerrit project rule for pattern 'project'"));
+            config.setCompareType(CompareType.PLAIN);
+            assertTrue(config.isInteresting(change));
+            assertEquals(1, logs.getRecords().size());
+        }
     }
 
     // CS IGNORE MethodLength FOR NEXT 300 LINES. REASON: Test data.
