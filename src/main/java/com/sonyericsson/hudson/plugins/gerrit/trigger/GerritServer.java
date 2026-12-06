@@ -315,7 +315,7 @@ public class GerritServer implements Describable<GerritServer>, Action {
      */
     @Exported
     public String getUserName() {
-        return config.getGerritUserName();
+        return config.getGerritEffectiveUserName();
     }
 
     /**
@@ -590,7 +590,7 @@ public class GerritServer implements Describable<GerritServer>, Action {
                 if (config.isTriggerOnAllComments()) {
                     logger.info("Will trigger on all comments, even from the configured user.");
                 } else {
-                    logger.info("Will skip comments added by " + config.getGerritUserName());
+                    logger.info("Will skip comments added by " + config.getGerritEffectiveUserName());
                     gerritEventManager.setIgnoreEMail(name, config.getGerritEMail());
                 }
                 gerritConnection.setHandler(gerritEventManager);
@@ -752,7 +752,7 @@ public class GerritServer implements Describable<GerritServer>, Action {
          * @param gerritHostName the hostname
          * @param gerritSshPort the ssh-port
          * @param gerritProxy the proxy url
-         * @param gerritUserName the username
+         * @param gerritUserName the username, used with the key file and when the SSH credential has none
          * @param gerritCredentialsId the id of an SSH credential, takes precedence over the key file if set.
          * @param gerritAuthKeyFile the private key file
          * @param gerritAuthKeyFilePassword the password for the keyfile or null if there is none.

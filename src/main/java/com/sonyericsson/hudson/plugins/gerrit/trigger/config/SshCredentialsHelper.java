@@ -91,26 +91,38 @@ public final class SshCredentialsHelper {
     /**
      * Creates an {@link Authentication} holding the private key in memory instead of a key file.
      *
-     * The Gerrit user name configured on the server takes precedence, because the plugin also uses it
-     * to recognize its own review comments. The credential's user name is only used when the server
-     * configuration has none.
+     * The user name is taken from the credential. The user name from the server configuration is only
+     * used when the credential has none.
      *
-     * @param credential     the SSH credential.
-     * @param gerritUserName the user name from the server configuration, may be empty.
+     * @param credential       the SSH credential.
+     * @param fallbackUserName the user name from the server configuration, may be empty.
      * @return the authentication.
      * @throws IllegalStateException if the credential holds no private key.
      */
     @NonNull
     public static Authentication toAuthentication(@NonNull SSHUserPrivateKey credential,
-                                                  @CheckForNull String gerritUserName) {
-        String userName = Util.fixEmptyAndTrim(gerritUserName);
-        if (userName == null) {
-            userName = credential.getUsername();
-        }
+                                                  @CheckForNull String fallbackUserName) {
+        String userName = getUserName(credential, fallbackUserName);
         // gerrit-events calls getPrivateKeyFilePassword().getBytes() on the in-memory path without a
         // null check, so an unencrypted key must get an empty passphrase rather than null.
         return new CredentialsAuthentication(userName, getPassphrase(credential),
                 Secret.fromString(getPrivateKey(credential)));
+    }
+
+    /**
+     * The user name to connect with when using the credential.
+     *
+     * @param credential       the SSH credential.
+     * @param fallbackUserName the user name from the server configuration, used when the credential has none.
+     * @return the credential's user name, or the fallback if the credential's is empty.
+     */
+    @CheckForNull
+    public static String getUserName(@NonNull SSHUserPrivateKey credential, @CheckForNull String fallbackUserName) {
+        String userName = Util.fixEmptyAndTrim(credential.getUsername());
+        if (userName == null) {
+            return fallbackUserName;
+        }
+        return userName;
     }
 
     /**

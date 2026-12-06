@@ -41,6 +41,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -49,6 +50,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * Tests for {@link SshCredentialsHelper} and the credentials handling in {@link Config}.
@@ -103,7 +106,7 @@ class SshCredentialsHelperTest {
         assertArrayEquals(keyBytes(credential), auth.getPrivateKeyPhrase());
         assertTrue(new String(auth.getPrivateKeyPhrase(), StandardCharsets.UTF_8).contains(plainKey.trim()));
         assertEquals("", auth.getPrivateKeyFilePassword());
-        assertEquals("gerrit-user", auth.getUsername());
+        assertEquals("credential-user", auth.getUsername());
     }
 
     /**
@@ -129,13 +132,21 @@ class SshCredentialsHelperTest {
     }
 
     /**
-     * The credential's user name is only used when the server configuration has none.
+     * The credential's user name wins over the one in the server configuration,
+     * which is only used when the credential has none.
      */
     @Test
-    void toAuthenticationFallsBackToCredentialUserName() {
+    void toAuthenticationUsesCredentialUserName() {
         SSHUserPrivateKey credential = SshCredentialsHelper.lookup(ID);
+        assertEquals("credential-user", SshCredentialsHelper.toAuthentication(credential, "jenkins").getUsername());
         assertEquals("credential-user", SshCredentialsHelper.toAuthentication(credential, "").getUsername());
         assertEquals("credential-user", SshCredentialsHelper.toAuthentication(credential, null).getUsername());
+
+        // BasicSSHUserPrivateKey replaces an empty user name with the JVM user, so mock one without.
+        SSHUserPrivateKey noUser = mock(SSHUserPrivateKey.class);
+        when(noUser.getUsername()).thenReturn("");
+        when(noUser.getPrivateKeys()).thenReturn(List.of(plainKey));
+        assertEquals("jenkins", SshCredentialsHelper.toAuthentication(noUser, "jenkins").getUsername());
     }
 
     /**
@@ -175,6 +186,38 @@ class SshCredentialsHelperTest {
         Authentication auth = config.getGerritAuthentication();
         assertNull(auth.getPrivateKeyFile());
         assertArrayEquals(keyBytes(SshCredentialsHelper.lookup(ID)), auth.getPrivateKeyPhrase());
+    }
+
+    /**
+     * With a credential, the connection and the reported user name use the credential's user name,
+     * even if a different user name is stored in the configuration (GitHub issue #1049).
+     */
+    @Test
+    void configUsesCredentialUserName() {
+        Config config = new Config();
+        config.setGerritUserName("jenkins");
+        config.setGerritCredentialsId(ID);
+
+        assertEquals("credential-user", config.getGerritAuthentication().getUsername());
+        assertEquals("credential-user", config.getGerritEffectiveUserName());
+        assertEquals("jenkins", config.getGerritUserName());
+    }
+
+    /**
+     * With the key file, or a credential id that no longer resolves, the configured user name is used.
+     */
+    @Test
+    void configUsesConfiguredUserNameWithKeyFile() {
+        Config config = new Config();
+        config.setGerritUserName("jenkins");
+        config.setGerritAuthKeyFile(new File("/some/key"));
+
+        assertEquals("jenkins", config.getGerritAuthentication().getUsername());
+        assertEquals("jenkins", config.getGerritEffectiveUserName());
+
+        config.setGerritCredentialsId("does-not-exist");
+        assertEquals("jenkins", config.getGerritAuthentication().getUsername());
+        assertEquals("jenkins", config.getGerritEffectiveUserName());
     }
 
     /**
@@ -242,6 +285,32 @@ class SshCredentialsHelperTest {
         config.setValues(form);
         assertNull(config.getGerritCredentialsId());
         assertEquals(new File("/other/key"), config.getGerritAuthKeyFile());
+    }
+
+    /**
+     * The user name is part of the key file method: it is read from that block, and a save with
+     * credentials selected keeps the stored user name.
+     */
+    @Test
+    void configUserNameFromForm() {
+        Config config = new Config();
+
+        JSONObject keyFile = new JSONObject();
+        keyFile.put("value", Config.AUTH_METHOD_KEY_FILE);
+        keyFile.put("gerritUserName", "keyfile-user");
+        keyFile.put("gerritAuthKeyFile", "/some/key");
+        JSONObject form = new JSONObject();
+        form.put("gerritAuthMethod", keyFile);
+        config.setValues(form);
+        assertEquals("keyfile-user", config.getGerritUserName());
+
+        JSONObject credentials = new JSONObject();
+        credentials.put("value", Config.AUTH_METHOD_CREDENTIALS);
+        credentials.put("gerritCredentialsId", ID);
+        form.put("gerritAuthMethod", credentials);
+        config.setValues(form);
+        assertEquals("keyfile-user", config.getGerritUserName());
+        assertEquals("credential-user", config.getGerritEffectiveUserName());
     }
 
     /**

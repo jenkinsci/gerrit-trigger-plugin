@@ -332,18 +332,19 @@ public class Config implements IGerritHudsonTriggerConfig {
         gerritHostName = formData.optString("gerritHostName", DEFAULT_GERRIT_HOSTNAME);
         gerritSshPort = formData.optInt("gerritSshPort", DEFAULT_GERRIT_SSH_PORT);
         gerritProxy = formData.optString("gerritProxy", DEFAULT_GERRIT_PROXY);
-        gerritUserName = formData.optString("gerritUserName", DEFAULT_GERRIT_USERNAME);
         gerritEMail = formData.optString("gerritEMail", "");
         notificationLevel = Notify.valueOf(formData.optString("notificationLevel",
                 Config.DEFAULT_NOTIFICATION_LEVEL.toString()));
         JSONObject authMethod = formData.optJSONObject("gerritAuthMethod");
         if (authMethod == null) {
+            gerritUserName = formData.optString("gerritUserName", DEFAULT_GERRIT_USERNAME);
             setAuthKeyFileValues(formData);
             gerritCredentialsId = Util.fixEmptyAndTrim(formData.optString("gerritCredentialsId", null));
         } else if (AUTH_METHOD_CREDENTIALS.equals(authMethod.optString("value"))) {
-            // The key file fields are not submitted, keep them as they are.
+            // The user name and key file fields are not submitted, keep them as they are.
             gerritCredentialsId = Util.fixEmptyAndTrim(authMethod.optString("gerritCredentialsId", null));
         } else {
+            gerritUserName = authMethod.optString("gerritUserName", DEFAULT_GERRIT_USERNAME);
             setAuthKeyFileValues(authMethod);
             gerritCredentialsId = null;
         }
@@ -833,6 +834,23 @@ public class Config implements IGerritHudsonTriggerConfig {
      */
     public void setGerritUserName(String gerritUserName) {
         this.gerritUserName = gerritUserName;
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * If the configured credential cannot be found, the connection falls back to the key file
+     * (see {@link #getGerritAuthentication()}), and so does this user name.
+     */
+    @Override
+    public String getGerritEffectiveUserName() {
+        if (gerritCredentialsId != null) {
+            SSHUserPrivateKey credential = SshCredentialsHelper.lookup(gerritCredentialsId);
+            if (credential != null) {
+                return SshCredentialsHelper.getUserName(credential, gerritUserName);
+            }
+        }
+        return gerritUserName;
     }
 
     @Override
