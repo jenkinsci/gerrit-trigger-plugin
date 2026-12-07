@@ -31,6 +31,7 @@ import com.jcraft.jsch.KeyPair;
 import com.sonyericsson.hudson.plugins.gerrit.trigger.config.Config;
 import com.sonymobile.tools.gerrit.gerritevents.ssh.Authentication;
 import com.sonymobile.tools.gerrit.gerritevents.ssh.SshConnectionFactory;
+import hudson.util.FormValidation;
 import org.htmlunit.html.HtmlForm;
 import org.htmlunit.html.HtmlPage;
 import org.junit.jupiter.api.BeforeEach;
@@ -47,6 +48,7 @@ import java.nio.charset.StandardCharsets;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mockStatic;
@@ -61,6 +63,7 @@ class GerritServerCredentialUserNameTest {
     private static final String SERVER_NAME = "credential-user-test";
     private static final String CREDENTIALS_ID = "gerrit-ssh";
     private static final String CREDENTIAL_USER = "credential-user";
+    private static final String NO_USER_ID = "gerrit-ssh-no-user";
     private static final int KEY_SIZE = 2048;
     private static final int SSH_PORT = 29418;
 
@@ -142,6 +145,49 @@ class GerritServerCredentialUserNameTest {
             descriptor.doTestConnection("localhost", SSH_PORT, "", "jenkins", CREDENTIALS_ID, null, null);
         }
         assertEquals(CREDENTIAL_USER, authentication.getValue().getUsername());
+    }
+
+    /**
+     * A credential without a user name fails Test Connection with a message saying so, instead of
+     * connecting with the stored user name, which the form does not show for SSH credentials.
+     *
+     * @throws Exception if so.
+     */
+    @Test
+    void testConnectionWithCredentialWithoutUserNameFails() throws Exception {
+        SystemCredentialsProvider.getInstance().getCredentials().add(new NoUserNameKey(NO_USER_ID, generateKey()));
+        GerritServer.DescriptorImpl descriptor = j.jenkins.getDescriptorByType(GerritServer.DescriptorImpl.class);
+        try (MockedStatic<SshConnectionFactory> factory = mockStatic(SshConnectionFactory.class)) {
+            FormValidation result = descriptor.doTestConnection("localhost", SSH_PORT, "", "jenkins",
+                    NO_USER_ID, null, null);
+
+            assertEquals(FormValidation.Kind.ERROR, result.kind);
+            assertTrue(result.getMessage().contains("have no username"), result.getMessage());
+            factory.verifyNoInteractions();
+        }
+    }
+
+    /**
+     * An SSH key credential without a user name. {@link BasicSSHUserPrivateKey} itself replaces an
+     * empty user name with the JVM user.
+     */
+    private static final class NoUserNameKey extends BasicSSHUserPrivateKey {
+        private static final long serialVersionUID = 1L;
+
+        /**
+         * Constructor.
+         *
+         * @param id  the credential id.
+         * @param key the private key.
+         */
+        NoUserNameKey(String id, String key) {
+            super(CredentialsScope.GLOBAL, id, "unused", new DirectEntryPrivateKeySource(key), null, "no username");
+        }
+
+        @Override
+        public String getUsername() {
+            return "";
+        }
     }
 
     /**

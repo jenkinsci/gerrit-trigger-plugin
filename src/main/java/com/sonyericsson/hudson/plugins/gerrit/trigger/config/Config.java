@@ -839,15 +839,18 @@ public class Config implements IGerritHudsonTriggerConfig {
     /**
      * {@inheritDoc}
      *
-     * If the configured credential cannot be found, the connection falls back to the key file
-     * (see {@link #getGerritAuthentication()}), and so does this user name.
+     * If the configured credential cannot be found or has no user name, the connection falls back to
+     * the key file (see {@link #getGerritAuthentication()}), and so does this user name.
      */
     @Override
     public String getGerritEffectiveUserName() {
         if (gerritCredentialsId != null) {
             SSHUserPrivateKey credential = SshCredentialsHelper.lookup(gerritCredentialsId);
             if (credential != null) {
-                return SshCredentialsHelper.getUserName(credential, gerritUserName);
+                String userName = SshCredentialsHelper.getUserName(credential);
+                if (userName != null) {
+                    return userName;
+                }
             }
         }
         return gerritUserName;
@@ -1350,7 +1353,7 @@ public class Config implements IGerritHudsonTriggerConfig {
             SSHUserPrivateKey credential = SshCredentialsHelper.lookup(gerritCredentialsId);
             if (credential != null) {
                 try {
-                    return SshCredentialsHelper.toAuthentication(credential, gerritUserName);
+                    return SshCredentialsHelper.toAuthentication(credential);
                 } catch (IllegalStateException e) {
                     logger.error("Cannot use SSH credentials '{}' for Gerrit {}: {}. Falling back to key file {}",
                             gerritCredentialsId, gerritHostName, e.getMessage(), gerritAuthKeyFile);

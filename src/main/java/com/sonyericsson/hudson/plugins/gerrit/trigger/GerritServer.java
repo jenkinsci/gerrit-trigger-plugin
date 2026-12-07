@@ -752,7 +752,7 @@ public class GerritServer implements Describable<GerritServer>, Action {
          * @param gerritHostName the hostname
          * @param gerritSshPort the ssh-port
          * @param gerritProxy the proxy url
-         * @param gerritUserName the username, used with the key file and when the SSH credential has none
+         * @param gerritUserName the username, used with the key file
          * @param gerritCredentialsId the id of an SSH credential, takes precedence over the key file if set.
          * @param gerritAuthKeyFile the private key file
          * @param gerritAuthKeyFilePassword the password for the keyfile or null if there is none.
@@ -776,10 +776,13 @@ public class GerritServer implements Describable<GerritServer>, Action {
                 if (credential == null) {
                     return FormValidation.error(Messages.SshCredentialsNotFoundError(gerritCredentialsId));
                 }
+                if (SshCredentialsHelper.getUserName(credential) == null) {
+                    return FormValidation.error(Messages.SshCredentialsNoUserNameError(gerritCredentialsId));
+                }
                 if (!SshCredentialsHelper.isKeyUsable(credential)) {
                     return FormValidation.error(Messages.BadSshkeyOrPasswordError());
                 }
-                authentication = SshCredentialsHelper.toAuthentication(credential, gerritUserName);
+                authentication = SshCredentialsHelper.toAuthentication(credential);
             } else {
                 File file = new File(gerritAuthKeyFile);
                 String password = null;

@@ -49,6 +49,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -101,7 +102,7 @@ class SshCredentialsHelperTest {
     @Test
     void toAuthenticationUsesKeyInMemory() {
         SSHUserPrivateKey credential = SshCredentialsHelper.lookup(ID);
-        Authentication auth = SshCredentialsHelper.toAuthentication(credential, "gerrit-user");
+        Authentication auth = SshCredentialsHelper.toAuthentication(credential);
         assertNull(auth.getPrivateKeyFile());
         assertArrayEquals(keyBytes(credential), auth.getPrivateKeyPhrase());
         assertTrue(new String(auth.getPrivateKeyPhrase(), StandardCharsets.UTF_8).contains(plainKey.trim()));
@@ -117,8 +118,7 @@ class SshCredentialsHelperTest {
      */
     @Test
     void authenticationSurvivesReconnects() throws Exception {
-        Authentication auth = SshCredentialsHelper.toAuthentication(
-                SshCredentialsHelper.lookup(ENCRYPTED_ID), "gerrit-user");
+        Authentication auth = SshCredentialsHelper.toAuthentication(SshCredentialsHelper.lookup(ENCRYPTED_ID));
         for (int i = 0; i < RECONNECTS; i++) {
             // The call SshConnectionImpl makes for an in-memory key.
             byte[] key = auth.getPrivateKeyPhrase();
@@ -132,21 +132,24 @@ class SshCredentialsHelperTest {
     }
 
     /**
-     * The credential's user name wins over the one in the server configuration,
-     * which is only used when the credential has none.
+     * The credential's user name is used. A credential without one is rejected instead of
+     * taking the user name stored in the server configuration.
      */
     @Test
     void toAuthenticationUsesCredentialUserName() {
         SSHUserPrivateKey credential = SshCredentialsHelper.lookup(ID);
-        assertEquals("credential-user", SshCredentialsHelper.toAuthentication(credential, "jenkins").getUsername());
-        assertEquals("credential-user", SshCredentialsHelper.toAuthentication(credential, "").getUsername());
-        assertEquals("credential-user", SshCredentialsHelper.toAuthentication(credential, null).getUsername());
+        assertEquals("credential-user", SshCredentialsHelper.getUserName(credential));
+        assertEquals("credential-user", SshCredentialsHelper.toAuthentication(credential).getUsername());
 
         // BasicSSHUserPrivateKey replaces an empty user name with the JVM user, so mock one without.
         SSHUserPrivateKey noUser = mock(SSHUserPrivateKey.class);
-        when(noUser.getUsername()).thenReturn("");
+        when(noUser.getId()).thenReturn("no-user");
+        when(noUser.getUsername()).thenReturn(" ");
         when(noUser.getPrivateKeys()).thenReturn(List.of(plainKey));
-        assertEquals("jenkins", SshCredentialsHelper.toAuthentication(noUser, "jenkins").getUsername());
+        assertNull(SshCredentialsHelper.getUserName(noUser));
+        IllegalStateException e = assertThrows(IllegalStateException.class,
+                () -> SshCredentialsHelper.toAuthentication(noUser));
+        assertEquals("SSH credential 'no-user' has no username", e.getMessage());
     }
 
     /**
@@ -154,8 +157,7 @@ class SshCredentialsHelperTest {
      */
     @Test
     void toAuthenticationPassesPassphrase() {
-        Authentication auth = SshCredentialsHelper.toAuthentication(
-                SshCredentialsHelper.lookup(ENCRYPTED_ID), "gerrit-user");
+        Authentication auth = SshCredentialsHelper.toAuthentication(SshCredentialsHelper.lookup(ENCRYPTED_ID));
         assertEquals(PASSPHRASE, auth.getPrivateKeyFilePassword());
     }
 
