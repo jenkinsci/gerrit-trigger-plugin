@@ -39,7 +39,7 @@ function refreshServerTable() {
         wrapper.classList.add("jenkins-table__cell__button-wrapper");
 
         const element = document.createElement(tagName);
-        element.classList.add("jenkins-table__button");
+        element.classList.add("jenkins-button", "jenkins-button--tertiary");
         element.appendChild(icon);
         if (tooltip) {
             wrapper.setAttribute("tooltip", tooltip);
