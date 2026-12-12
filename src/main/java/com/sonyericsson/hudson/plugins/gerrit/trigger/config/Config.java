@@ -839,18 +839,16 @@ public class Config implements IGerritHudsonTriggerConfig {
     /**
      * {@inheritDoc}
      *
-     * If the configured credential cannot be found or has no user name, the connection falls back to
-     * the key file (see {@link #getGerritAuthentication()}), and so does this user name.
+     * With an SSH credential this is the credential's user name, null if it has none. If the configured
+     * credential cannot be found, the connection falls back to the key file
+     * (see {@link #getGerritAuthentication()}), and so does this user name.
      */
     @Override
     public String getGerritEffectiveUserName() {
         if (gerritCredentialsId != null) {
             SSHUserPrivateKey credential = SshCredentialsHelper.lookup(gerritCredentialsId);
             if (credential != null) {
-                String userName = SshCredentialsHelper.getUserName(credential);
-                if (userName != null) {
-                    return userName;
-                }
+                return SshCredentialsHelper.getUserName(credential);
             }
         }
         return gerritUserName;

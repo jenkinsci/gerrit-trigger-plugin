@@ -91,18 +91,16 @@ public final class SshCredentialsHelper {
     /**
      * Creates an {@link Authentication} holding the private key in memory instead of a key file.
      *
-     * The user name is taken from the credential.
+     * The user name is taken from the credential. A credential without one connects without a user name,
+     * and the SSH client picks its default (JSch uses the user Jenkins runs as).
      *
      * @param credential the SSH credential.
      * @return the authentication.
-     * @throws IllegalStateException if the credential holds no user name or no private key.
+     * @throws IllegalStateException if the credential holds no private key.
      */
     @NonNull
     public static Authentication toAuthentication(@NonNull SSHUserPrivateKey credential) {
         String userName = getUserName(credential);
-        if (userName == null) {
-            throw new IllegalStateException("SSH credential '" + credential.getId() + "' has no username");
-        }
         // gerrit-events calls getPrivateKeyFilePassword().getBytes() on the in-memory path without a
         // null check, so an unencrypted key must get an empty passphrase rather than null.
         return new CredentialsAuthentication(userName, getPassphrase(credential),

@@ -31,7 +31,6 @@ import com.jcraft.jsch.KeyPair;
 import com.sonyericsson.hudson.plugins.gerrit.trigger.config.Config;
 import com.sonymobile.tools.gerrit.gerritevents.ssh.Authentication;
 import com.sonymobile.tools.gerrit.gerritevents.ssh.SshConnectionFactory;
-import hudson.util.FormValidation;
 import org.htmlunit.html.HtmlForm;
 import org.htmlunit.html.HtmlPage;
 import org.junit.jupiter.api.BeforeEach;
@@ -48,7 +47,6 @@ import java.nio.charset.StandardCharsets;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mockStatic;
@@ -148,23 +146,23 @@ class GerritServerCredentialUserNameTest {
     }
 
     /**
-     * A credential without a user name fails Test Connection with a message saying so, instead of
-     * connecting with the stored user name, which the form does not show for SSH credentials.
+     * Test Connection with a credential without a user name connects without one, never with the stored
+     * user name, which the form does not show for SSH credentials.
      *
      * @throws Exception if so.
      */
     @Test
-    void testConnectionWithCredentialWithoutUserNameFails() throws Exception {
+    void testConnectionWithCredentialWithoutUserNameConnectsWithoutOne() throws Exception {
         SystemCredentialsProvider.getInstance().getCredentials().add(new NoUserNameKey(NO_USER_ID, generateKey()));
         GerritServer.DescriptorImpl descriptor = j.jenkins.getDescriptorByType(GerritServer.DescriptorImpl.class);
+        ArgumentCaptor<Authentication> authentication = ArgumentCaptor.forClass(Authentication.class);
         try (MockedStatic<SshConnectionFactory> factory = mockStatic(SshConnectionFactory.class)) {
-            FormValidation result = descriptor.doTestConnection("localhost", SSH_PORT, "", "jenkins",
-                    NO_USER_ID, null, null);
+            factory.when(() -> SshConnectionFactory.getConnection(any(), anyInt(), any(), authentication.capture()))
+                    .thenThrow(new IOException("not connecting in this test"));
 
-            assertEquals(FormValidation.Kind.ERROR, result.kind);
-            assertTrue(result.getMessage().contains("have no username"), result.getMessage());
-            factory.verifyNoInteractions();
+            descriptor.doTestConnection("localhost", SSH_PORT, "", "jenkins", NO_USER_ID, null, null);
         }
+        assertNull(authentication.getValue().getUsername());
     }
 
     /**

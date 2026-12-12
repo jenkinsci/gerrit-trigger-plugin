@@ -49,7 +49,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -147,9 +146,7 @@ class SshCredentialsHelperTest {
         when(noUser.getUsername()).thenReturn(" ");
         when(noUser.getPrivateKeys()).thenReturn(List.of(plainKey));
         assertNull(SshCredentialsHelper.getUserName(noUser));
-        IllegalStateException e = assertThrows(IllegalStateException.class,
-                () -> SshCredentialsHelper.toAuthentication(noUser));
-        assertEquals("SSH credential 'no-user' has no username", e.getMessage());
+        assertNull(SshCredentialsHelper.toAuthentication(noUser).getUsername());
     }
 
     /**
@@ -220,6 +217,31 @@ class SshCredentialsHelperTest {
         config.setGerritCredentialsId("does-not-exist");
         assertEquals("jenkins", config.getGerritAuthentication().getUsername());
         assertEquals("jenkins", config.getGerritEffectiveUserName());
+    }
+
+    /**
+     * A credential without a user name connects without one: the stored user name, which the form does
+     * not show for SSH credentials, is not used.
+     */
+    @Test
+    void configCredentialWithoutUserNameHasNone() {
+        // BasicSSHUserPrivateKey replaces an empty user name with the JVM user, so override it.
+        SystemCredentialsProvider.getInstance().getCredentials().add(
+                new BasicSSHUserPrivateKey(CredentialsScope.GLOBAL, "no-user", "unused",
+                        new BasicSSHUserPrivateKey.DirectEntryPrivateKeySource(plainKey), null, "no username") {
+                    private static final long serialVersionUID = 1L;
+
+                    @Override
+                    public String getUsername() {
+                        return "";
+                    }
+                });
+        Config config = new Config();
+        config.setGerritUserName("jenkins");
+        config.setGerritCredentialsId("no-user");
+
+        assertNull(config.getGerritAuthentication().getUsername());
+        assertNull(config.getGerritEffectiveUserName());
     }
 
     /**

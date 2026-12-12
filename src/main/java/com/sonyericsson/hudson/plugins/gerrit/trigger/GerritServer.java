@@ -590,7 +590,7 @@ public class GerritServer implements Describable<GerritServer>, Action {
                 if (config.isTriggerOnAllComments()) {
                     logger.info("Will trigger on all comments, even from the configured user.");
                 } else {
-                    logger.info("Will skip comments added by " + config.getGerritEffectiveUserName());
+                    logger.info("Will skip comments added by " + config.getGerritEMail());
                     gerritEventManager.setIgnoreEMail(name, config.getGerritEMail());
                 }
                 gerritConnection.setHandler(gerritEventManager);
@@ -775,9 +775,6 @@ public class GerritServer implements Describable<GerritServer>, Action {
                 SSHUserPrivateKey credential = SshCredentialsHelper.lookup(gerritCredentialsId);
                 if (credential == null) {
                     return FormValidation.error(Messages.SshCredentialsNotFoundError(gerritCredentialsId));
-                }
-                if (SshCredentialsHelper.getUserName(credential) == null) {
-                    return FormValidation.error(Messages.SshCredentialsNoUserNameError(gerritCredentialsId));
                 }
                 if (!SshCredentialsHelper.isKeyUsable(credential)) {
                     return FormValidation.error(Messages.BadSshkeyOrPasswordError());
