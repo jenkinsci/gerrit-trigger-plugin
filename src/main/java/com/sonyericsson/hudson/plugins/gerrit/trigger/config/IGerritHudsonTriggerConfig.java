@@ -361,4 +361,15 @@ public interface IGerritHudsonTriggerConfig extends GerritConnectionConfig2 {
      default String getGerritCredentialsId() {
          return null;
      }
+
+     /**
+      * The user name Jenkins connects to Gerrit as.
+      * With an SSH credential this is the credential's user name, with the key file it is
+      * {@link #getGerritUserName()}.
+      *
+      * @return the user name.
+      */
+     default String getGerritEffectiveUserName() {
+         return getGerritUserName();
+     }
 }
