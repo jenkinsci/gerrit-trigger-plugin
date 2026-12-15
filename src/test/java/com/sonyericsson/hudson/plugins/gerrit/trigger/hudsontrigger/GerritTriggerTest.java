@@ -1002,6 +1002,37 @@ class GerritTriggerTest {
     }
 
     /**
+     * An incomplete project rule must not prevent a later valid rule from triggering a ref update.
+     */
+    @Test
+    void testGerritEventRefUpdatedWithIncompleteProjectRule() {
+        AbstractProject<?, ?> project = mockProject();
+        Queue queue = mockConfig(project);
+        try (MockedStatic<ToGerritRunListener> runListenerMockedStatic = mockStatic(ToGerritRunListener.class)) {
+            ToGerritRunListener listener = mock(ToGerritRunListener.class);
+            runListenerMockedStatic.when(ToGerritRunListener::getInstance).thenReturn(listener);
+            List<Branch> branches = List.of(new Branch(CompareType.REG_EXP, "refs/tags/[0-9]+\\.[0-9]+\\.[0-9]+$"));
+            GerritProject incomplete = new GerritProject(null, "job", branches, null, null, null, false);
+            GerritProject valid = new GerritProject(CompareType.PLAIN, "job", branches, null, null, null, false);
+            GerritTrigger trigger = Setup.createRefUpdatedTrigger(project);
+            Setup.setTrigger(trigger, project);
+            trigger.setSilentMode(false);
+            Whitebox.setInternalState(trigger, "job", project);
+            trigger.setGerritProjects(List.of(incomplete));
+            RefUpdated event = Setup.createRefUpdated(PluginImpl.DEFAULT_SERVER_NAME, "job", "refs/tags/1.2.3");
+
+            trigger.createListener().gerritEvent(event);
+            verify(listener, never()).onTriggered(any(), any());
+            verify(queue, never()).schedule2(any(), anyInt(), anyList());
+
+            trigger.setGerritProjects(List.of(incomplete, valid));
+            trigger.createListener().gerritEvent(event);
+            verify(listener).onTriggered(same(project), same(event));
+            verify(queue).schedule2(same(project), eq(3), anyList());
+        }
+    }
+
+    /**
      * Tests {@link EventListener#gerritEvent(com.sonymobile.tools.gerrit.gerritevents.dto.GerritEvent)}.
      * With a RefUpdated event with long ref name.
      */
