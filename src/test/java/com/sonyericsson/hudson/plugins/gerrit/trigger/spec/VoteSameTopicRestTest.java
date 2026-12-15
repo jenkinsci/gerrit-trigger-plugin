@@ -28,9 +28,11 @@ import java.util.Collections;
 import java.util.List;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlMatching;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -46,6 +48,12 @@ class VoteSameTopicRestTest {
     private static final int HTTPOK = 200;
     private static final long TIMEOUT = 30000;
     private static final long SLEEPTIME = 100;
+    /**
+     * The REST answer to the topic query: the triggering change and one other change in the topic.
+     */
+    private static final String TOPIC_QUERY_RESPONSE = ")]}'\n["
+            + topicChange("project", "I2343434344", 100, "009365b77a69cd5ecd05a699b19213682f7f8d79") + ","
+            + topicChange("project2", "I2343434345", 101, "87861b77a7614f8e6da19b017c588b741911983c") + "]";
 
     /**
      * An instance of WireMock Rule.
@@ -71,6 +79,9 @@ class VoteSameTopicRestTest {
     void setup(JenkinsRule rule) throws Exception {
         j = rule;
         WIRE_MOCK.stubFor(post(urlMatching("/a/changes/.*/review")).willReturn(aResponse().withStatus(HTTPOK)));
+        // With the REST API enabled the topic is looked up over REST, not with "gerrit query" over SSH.
+        WIRE_MOCK.stubFor(get(urlPathEqualTo("/a/changes/"))
+                .willReturn(aResponse().withStatus(HTTPOK).withBody(TOPIC_QUERY_RESPONSE)));
 
         final SshdServerMock.KeyPairFiles sshKey = SshdServerMock.generateKeyPair();
         server = new SshdServerMock();
@@ -165,5 +176,23 @@ class VoteSameTopicRestTest {
             Thread.sleep(SLEEPTIME);
         }
         fail("No '" + message + "' review posted to " + url);
+    }
+
+    /**
+     * A change in the topic as the Gerrit REST API returns it.
+     *
+     * @param project  the project.
+     * @param changeId the Change-Id.
+     * @param number   the change number.
+     * @param revision the current revision.
+     * @return the change as JSON.
+     */
+    private static String topicChange(String project, String changeId, int number, String revision) {
+        return "{\"project\":\"" + project + "\",\"branch\":\"branch\",\"topic\":\"topic\","
+                + "\"change_id\":\"" + changeId + "\",\"_number\":" + number + ","
+                + "\"subject\":\"subject\",\"status\":\"NEW\","
+                + "\"current_revision\":\"" + revision + "\","
+                + "\"revisions\":{\"" + revision + "\":{\"_number\":1,"
+                + "\"ref\":\"refs/changes/00/" + number + "/1\"}}}";
     }
 }

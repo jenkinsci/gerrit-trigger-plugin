@@ -94,16 +94,16 @@
                                    value="${it.config.gerritProxy}"
                                    default="${com.sonyericsson.hudson.plugins.gerrit.gerritevents.GerritDefaultValues.DEFAULT_GERRIT_PROXY}"/>
                     </f:entry>
-                    <f:entry title="${%Username}"
-                             help="/plugin/gerrit-trigger/help-GerritUserName.html">
-                        <f:textbox name="gerritUserName"
-                                   value="${it.config.gerritUserName}"
-                                   default="${com.sonyericsson.hudson.plugins.gerrit.gerritevents.GerritDefaultValues.DEFAULT_GERRIT_USERNAME}"/>
-                    </f:entry>
                     <!-- Each method has its own Test Connection button: a single button would also
                          pick up the fields of the hidden method. -->
                     <f:radioBlock name="gerritAuthMethod" value="keyFile" title="${%SSH Keyfile}"
                                   checked="${it.config.gerritCredentialsId == null}">
+                        <f:entry title="${%Username}"
+                                 help="/plugin/gerrit-trigger/help-GerritUserName.html">
+                            <f:textbox name="gerritUserName"
+                                       value="${it.config.gerritUserName}"
+                                       default="${com.sonyericsson.hudson.plugins.gerrit.gerritevents.GerritDefaultValues.DEFAULT_GERRIT_USERNAME}"/>
+                        </f:entry>
                         <f:entry title="${%SSH Keyfile}"
                                  help="/plugin/gerrit-trigger/help-GerritKeyFile.html">
                             <f:textbox name="gerritAuthKeyFile"
@@ -142,7 +142,7 @@
                         <f:validateButton title="${%Test Connection}"
                                           progress="${%Testing...}"
                                           method="testConnection"
-                                          with="gerritHostName,gerritSshPort,gerritProxy,gerritUserName,gerritCredentialsId"/>
+                                          with="gerritHostName,gerritSshPort,gerritProxy,gerritCredentialsId"/>
                     </f:radioBlock>
                     </div>
                     <f:optionalBlock name="buildCurrentPatchesOnly"
