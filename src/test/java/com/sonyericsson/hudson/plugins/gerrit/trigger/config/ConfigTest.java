@@ -43,6 +43,7 @@ import org.jvnet.hudson.test.junit.jupiter.WithJenkins;
 import java.io.File;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -348,5 +349,44 @@ class ConfigTest {
         Config config = new Config();
         config.setGerritHttpPassword("secretpass");
         assertEquals(Secret.fromString("secretpass"), config.getGerritHttpSecretPassword());
+    }
+
+    /**
+     * Tests HTTPS polling form parsing when the optional block is enabled.
+     */
+    @Test
+    void testSetValuesUseHttpsPoller() {
+        String formString = "{\"useHttpsPoller\":"
+                + "{\"httpsPollInterval\":\"30\",\"httpsPollMaxChanges\":\"42\"}}";
+        JSONObject form = (JSONObject)JSONSerializer.toJSON(formString);
+        Config config = new Config(form);
+        assertTrue(config.isUseHttpsPoller());
+        //CS IGNORE MagicNumber FOR NEXT 2 LINES. REASON: Expected poll values.
+        assertEquals(30, config.getHttpsPollInterval());
+        assertEquals(42, config.getHttpsPollMaxChanges());
+    }
+
+    /**
+     * Tests HTTPS polling form parsing when the optional block is enabled but has no poll settings.
+     */
+    @Test
+    void testSetValuesUseHttpsPollerDefaults() {
+        JSONObject form = (JSONObject)JSONSerializer.toJSON("{\"useHttpsPoller\":{}}");
+        Config config = new Config(form);
+        assertTrue(config.isUseHttpsPoller());
+        assertEquals(Config.DEFAULT_HTTPS_POLL_INTERVAL, config.getHttpsPollInterval());
+        assertEquals(Config.DEFAULT_HTTPS_POLL_MAX_CHANGES, config.getHttpsPollMaxChanges());
+    }
+
+    /**
+     * Tests HTTPS polling form parsing when the optional block is not submitted.
+     */
+    @Test
+    void testSetValuesUseHttpsPollerDisabled() {
+        JSONObject form = (JSONObject)JSONSerializer.toJSON("{}");
+        Config config = new Config(form);
+        assertFalse(config.isUseHttpsPoller());
+        assertEquals(Config.DEFAULT_HTTPS_POLL_INTERVAL, config.getHttpsPollInterval());
+        assertEquals(Config.DEFAULT_HTTPS_POLL_MAX_CHANGES, config.getHttpsPollMaxChanges());
     }
 }
