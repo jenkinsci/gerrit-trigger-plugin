@@ -21,7 +21,7 @@
                     <l:icon class="icon-grey icon-sm"/>
                 </div>
                 <l:icon id="gerrit-symbol-settings" src="symbol-settings-outline plugin-ionicons-api" class="icon-sm"/>
-                <l:icon id="gerrit-symbol-remove" src="symbol-trash-outline plugin-ionicons-api" class="icon- jenkins-!-destructive-color"/>
+                <l:icon id="gerrit-symbol-remove" src="symbol-trash-outline plugin-ionicons-api" class="icon-sm jenkins-!-destructive-color"/>
                 <l:icon id="gerrit-symbol-link" src="symbol-external-link plugin-gerrit-trigger" class="icon-xs"/>
             </template>
             <script type="text/javascript" src="${rootURL}/plugin/${it.urlName}/js/server-table.js"/>
