@@ -54,9 +54,8 @@
     </developers>
 
     <properties>
-        <!-- https://www.jenkins.io/doc/developer/plugin-development/choosing-jenkins-baseline/ -->
-        <jenkins.baseline>2.479</jenkins.baseline>
-        <jenkins.version>${jenkins.baseline}.3</jenkins.version>
+        <!-- TODO the incremental build of the core annotations card, then the weekly or LTS that ships it -->
+        <jenkins.version>2.596-SNAPSHOT</jenkins.version>
         <revision>3</revision>
         <changelist>999999-SNAPSHOT</changelist>
         <gitHubRepo>jenkinsci/${project.artifactId}-plugin</gitHubRepo>
@@ -276,8 +275,8 @@
         <dependencies>
             <dependency>
                 <groupId>io.jenkins.tools.bom</groupId>
-                <artifactId>bom-${jenkins.baseline}.x</artifactId>
-                <version>5054.v620b_5d2b_d5e6</version>
+                <artifactId>bom-weekly</artifactId>
+                <version>7583.vcc321db_c34c1</version>
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
