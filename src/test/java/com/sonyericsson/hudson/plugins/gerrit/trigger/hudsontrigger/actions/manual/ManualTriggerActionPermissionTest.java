@@ -23,10 +23,8 @@
  */
 package com.sonyericsson.hudson.plugins.gerrit.trigger.hudsontrigger.actions.manual;
 
-import org.htmlunit.ElementNotFoundException;
 import org.htmlunit.FailingHttpStatusCodeException;
 import org.htmlunit.Page;
-import org.htmlunit.html.HtmlAnchor;
 import org.htmlunit.html.HtmlForm;
 import org.htmlunit.html.HtmlPage;
 import com.sonyericsson.hudson.plugins.gerrit.trigger.GerritServer;
@@ -46,8 +44,9 @@ import org.jvnet.hudson.test.junit.jupiter.WithJenkins;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 //CS IGNORE MagicNumber FOR NEXT 200 LINES. REASON: Test-data.
@@ -105,9 +104,7 @@ class ManualTriggerActionPermissionTest {
         JenkinsRule.WebClient wc = j.createWebClient();
         HtmlPage page = wc.goTo("");
 
-        assertThrows(ElementNotFoundException.class,
-                () -> page.getAnchorByHref(Functions.joinPath(j.contextPath, action.getUrlName())),
-                "Anonymous should not see the RootAction");
+        assertFalse(hasLinkTo(page, action), "Anonymous should not see the RootAction");
     }
 
     /**
@@ -123,10 +120,7 @@ class ManualTriggerActionPermissionTest {
         ManualTriggerAction action = getManualTriggerAction();
         JenkinsRule.WebClient wc = j.createWebClient().login("admin", "admin");
         HtmlPage page = wc.goTo("");
-        HtmlAnchor a = assertDoesNotThrow(() ->
-            page.getAnchorByHref(Functions.joinPath(j.contextPath, action.getUrlName())),
-                "Admin should see the RootAction");
-        assertNotNull(a);
+        assertTrue(hasLinkTo(page, action), "Admin should see the RootAction");
     }
 
     /**
@@ -142,10 +136,20 @@ class ManualTriggerActionPermissionTest {
         ManualTriggerAction action = getManualTriggerAction();
         JenkinsRule.WebClient wc = j.createWebClient().login("bobby", "bobby");
         HtmlPage page = wc.goTo("");
-        assertDoesNotThrow(() -> {
-            HtmlAnchor a = page.getAnchorByHref(Functions.joinPath(j.contextPath, action.getUrlName()));
-            assertNotNull(a);
-        }, "Bobby should see the RootAction");
+        assertTrue(hasLinkTo(page, action), "Bobby should see the RootAction");
+    }
+
+    /**
+     * Whether the page links to the action. Root actions are in the header's menu,
+     * which is a template until it is opened, so the page source is searched rather than its anchors.
+     *
+     * @param page the page.
+     * @param action the action.
+     * @return true if the page links to the action.
+     */
+    private boolean hasLinkTo(HtmlPage page, ManualTriggerAction action) {
+        String href = "href=\"" + Functions.joinPath(j.contextPath, action.getUrlName()) + "\"";
+        return page.getWebResponse().getContentAsString().contains(href);
     }
 
     /**
