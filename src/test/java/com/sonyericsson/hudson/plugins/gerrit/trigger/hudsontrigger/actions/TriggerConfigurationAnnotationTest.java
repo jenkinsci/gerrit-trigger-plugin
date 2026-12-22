@@ -26,10 +26,11 @@ class TriggerConfigurationAnnotationTest {
     private JenkinsRule j;
 
     @BeforeEach
-    void setUp(JenkinsRule rule) {
+    void setUp(JenkinsRule rule) throws Exception {
         j = rule;
         j.jenkins.setSecurityRealm(j.createDummySecurityRealm());
-        User.getById("classic", true);
+        User.getById("classic", true)
+                .addProperty(new UserExperimentalFlagsProperty(Map.of("new-job-page.flag", "false")));
         User.getById("alice", true);
     }
 
