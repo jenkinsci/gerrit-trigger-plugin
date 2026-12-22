@@ -54,8 +54,7 @@
     </developers>
 
     <properties>
-        <!-- TODO the incremental build of the core annotations card, then the weekly or LTS that ships it -->
-        <jenkins.version>2.596-SNAPSHOT</jenkins.version>
+        <jenkins.version>2.596</jenkins.version>
         <revision>3</revision>
         <changelist>999999-SNAPSHOT</changelist>
         <gitHubRepo>jenkinsci/${project.artifactId}-plugin</gitHubRepo>
