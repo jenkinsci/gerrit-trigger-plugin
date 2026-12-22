@@ -283,7 +283,7 @@
         <dependencies>
             <dependency>
                 <groupId>io.jenkins.tools.bom</groupId>
-                <artifactId>bom-weekly</artifactId>
+                <artifactId>bom-2.592.x</artifactId>
                 <version>7583.vcc321db_c34c1</version>
                 <type>pom</type>
                 <scope>import</scope>
