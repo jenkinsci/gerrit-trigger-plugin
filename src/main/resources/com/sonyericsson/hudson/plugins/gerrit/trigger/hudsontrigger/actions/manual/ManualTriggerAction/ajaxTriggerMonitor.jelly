@@ -36,7 +36,7 @@
                     </td>
                     <td colspan="2" style="font-weight: bold;">
                         <div class="gt-search__monitor-cell">
-                            <img src="${rootURL}/plugin/gerrit-trigger/images/icon16.png" border="0"/>
+                            <l:icon src="symbol-gerrit plugin-gerrit-trigger" class="icon-sm"/>
                             <a href="${it.getGerritUrl(state.event)}" target="_new">
                                 ${state.event.change.number},${state.event.patchSet.number}
                             </a>

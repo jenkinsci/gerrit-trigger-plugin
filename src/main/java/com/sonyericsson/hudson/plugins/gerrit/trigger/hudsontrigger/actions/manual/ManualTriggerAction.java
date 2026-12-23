@@ -61,7 +61,6 @@ import java.util.LinkedList;
 import java.util.List;
 import java.util.Objects;
 
-import static com.sonyericsson.hudson.plugins.gerrit.trigger.utils.StringUtil.getPluginImageUrl;
 
 /**
  * RootAction for manually triggering a "Gerrit-build".
@@ -93,10 +92,21 @@ public class ManualTriggerAction implements RootAction {
      */
     private static final int MAX_SUBJECT_STR_LENGTH = 65;
 
+    /**
+     * If the manual trigger should be offered to the current user,
+     * i.e. at least one server has it enabled and the user has the manual trigger permission.
+     *
+     * @return true if the link to this action should be shown.
+     * @see #hasEnabledServers()
+     */
+    public boolean isAvailable() {
+        return hasEnabledServers() && Jenkins.get().hasPermission(PluginImpl.MANUAL_TRIGGER);
+    }
+
     @Override
     public String getIconFileName() {
-        if (hasEnabledServers() && Jenkins.get().hasPermission(PluginImpl.MANUAL_TRIGGER)) {
-            return getPluginImageUrl("icon_retrigger24.png");
+        if (isAvailable()) {
+            return "symbol-gerrit plugin-gerrit-trigger";
         } else {
             return null;
         }
@@ -104,7 +114,7 @@ public class ManualTriggerAction implements RootAction {
 
     @Override
     public String getDisplayName() {
-        if (hasEnabledServers() && Jenkins.get().hasPermission(PluginImpl.MANUAL_TRIGGER)) {
+        if (isAvailable()) {
             return Messages.ManualGerritTrigger();
         } else {
         return null;

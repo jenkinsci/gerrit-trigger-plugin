@@ -4,7 +4,7 @@
     <parent>
         <groupId>org.jenkins-ci.plugins</groupId>
         <artifactId>plugin</artifactId>
-        <version>6.2250.va_d01d559a_209</version>
+        <version>6.2268.v7f93f89e0e95</version>
         <relativePath />
     </parent>
 
@@ -55,13 +55,15 @@
 
     <properties>
         <!-- https://www.jenkins.io/doc/developer/plugin-development/choosing-jenkins-baseline/ -->
-        <jenkins.baseline>2.479</jenkins.baseline>
+        <jenkins.baseline>2.555</jenkins.baseline>
         <jenkins.version>${jenkins.baseline}.3</jenkins.version>
         <revision>3</revision>
         <changelist>999999-SNAPSHOT</changelist>
         <gitHubRepo>jenkinsci/${project.artifactId}-plugin</gitHubRepo>
         <no-test-jar>false</no-test-jar>
         <ban-commons-lang-2.skip>false</ban-commons-lang-2.skip>
+        <ban-deprecated-stapler.skip>false</ban-deprecated-stapler.skip>
+        <banObsoleteDependencyOverrides.skip>false</banObsoleteDependencyOverrides.skip>
         <findbugs.failOnError>false</findbugs.failOnError>
         <build-failure-analyzer-plugin.version>3.887.vc872cf1b_7dff</build-failure-analyzer-plugin.version>
         <checkstyle.version>3.6.0</checkstyle.version>
@@ -69,6 +71,8 @@
         <forkCount>0.5C</forkCount>
         <spotbugs.threshold>High</spotbugs.threshold>
         <ban-junit4-imports.skip>true</ban-junit4-imports.skip>
+        <hpi.strictBundledArtifacts>true</hpi.strictBundledArtifacts>
+        <hpi.bundledArtifacts>gerrit-events</hpi.bundledArtifacts>
     </properties>
 
     <dependencies>
@@ -84,7 +88,7 @@
                 </exclusion>
                 <!-- Provided by jsch plugin -->
                 <exclusion>
-                    <groupId>com.jcraft</groupId>
+                    <groupId>com.github.mwiede</groupId>
                     <artifactId>jsch</artifactId>
                 </exclusion>
                 <!-- Provided by core -->
@@ -106,8 +110,16 @@
                     <groupId>org.slf4j</groupId>
                     <artifactId>slf4j-api</artifactId>
                 </exclusion>
+                <exclusion>
+                    <groupId>org.apache.commons</groupId>
+                    <artifactId>commons-lang3</artifactId>
+                </exclusion>
             </exclusions>
             <!-- New source is here: https://github.com/sonyxperiadev/gerrit-events -->
+        </dependency>
+        <dependency>
+            <groupId>io.jenkins.plugins</groupId>
+            <artifactId>commons-lang3-api</artifactId>
         </dependency>
         <dependency>
             <groupId>io.jenkins.plugins</groupId>
@@ -274,10 +286,16 @@
     </dependencies>
     <dependencyManagement>
         <dependencies>
+            <!-- Align the test-scoped transitive org.json (everit via CasC test-harness) with json-api plugin -->
+            <dependency>
+                <groupId>org.json</groupId>
+                <artifactId>json</artifactId>
+                <version>20260814</version>
+            </dependency>
             <dependency>
                 <groupId>io.jenkins.tools.bom</groupId>
                 <artifactId>bom-${jenkins.baseline}.x</artifactId>
-                <version>5054.v620b_5d2b_d5e6</version>
+                <version>7499.v83b_a_de8d2a_25</version>
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
