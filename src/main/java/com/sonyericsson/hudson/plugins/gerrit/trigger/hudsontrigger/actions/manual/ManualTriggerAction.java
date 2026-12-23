@@ -61,7 +61,6 @@ import java.util.LinkedList;
 import java.util.List;
 import java.util.Objects;
 
-import static com.sonyericsson.hudson.plugins.gerrit.trigger.utils.StringUtil.getPluginImageUrl;
 
 /**
  * RootAction for manually triggering a "Gerrit-build".
@@ -107,7 +106,7 @@ public class ManualTriggerAction implements RootAction {
     @Override
     public String getIconFileName() {
         if (isAvailable()) {
-            return getPluginImageUrl("icon_retrigger24.png");
+            return "symbol-gerrit plugin-gerrit-trigger";
         } else {
             return null;
         }

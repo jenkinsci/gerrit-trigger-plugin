@@ -32,6 +32,7 @@ import com.sonyericsson.hudson.plugins.gerrit.trigger.hudsontrigger.GerritAdmini
 import com.sonymobile.tools.gerrit.gerritevents.GerritSendCommandQueue;
 import hudson.DescriptorExtensionList;
 import hudson.Extension;
+import edu.umd.cs.findbugs.annotations.NonNull;
 import hudson.model.AdministrativeMonitor;
 import hudson.model.AutoCompletionCandidates;
 import hudson.model.Describable;
@@ -64,7 +65,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.List;
 
-import static com.sonyericsson.hudson.plugins.gerrit.trigger.utils.StringUtil.PLUGIN_IMAGES_URL;
 
 /**
  * Management link for configuring the global configuration of this trigger.
@@ -88,7 +88,13 @@ public class GerritManagement extends ManagementLink implements StaplerProxy, De
 
     @Override
     public String getIconFileName() {
-        return PLUGIN_IMAGES_URL + "icon.png";
+        return "symbol-gerrit plugin-gerrit-trigger";
+    }
+
+    @NonNull
+    @Override
+    public Category getCategory() {
+        return Category.CONFIGURATION;
     }
 
     @Override
