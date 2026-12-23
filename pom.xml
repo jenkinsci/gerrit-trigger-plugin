@@ -4,7 +4,7 @@
     <parent>
         <groupId>org.jenkins-ci.plugins</groupId>
         <artifactId>plugin</artifactId>
-        <version>6.2250.va_d01d559a_209</version>
+        <version>6.2268.v7f93f89e0e95</version>
         <relativePath />
     </parent>
 
@@ -55,7 +55,7 @@
 
     <properties>
         <!-- https://www.jenkins.io/doc/developer/plugin-development/choosing-jenkins-baseline/ -->
-        <jenkins.baseline>2.479</jenkins.baseline>
+        <jenkins.baseline>2.555</jenkins.baseline>
         <jenkins.version>${jenkins.baseline}.3</jenkins.version>
         <revision>3</revision>
         <changelist>999999-SNAPSHOT</changelist>
@@ -286,10 +286,16 @@
     </dependencies>
     <dependencyManagement>
         <dependencies>
+            <!-- Align the test-scoped transitive org.json (everit via CasC test-harness) with json-api plugin -->
+            <dependency>
+                <groupId>org.json</groupId>
+                <artifactId>json</artifactId>
+                <version>20260814</version>
+            </dependency>
             <dependency>
                 <groupId>io.jenkins.tools.bom</groupId>
                 <artifactId>bom-${jenkins.baseline}.x</artifactId>
-                <version>5054.v620b_5d2b_d5e6</version>
+                <version>7499.v83b_a_de8d2a_25</version>
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>

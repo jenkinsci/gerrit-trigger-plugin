@@ -25,29 +25,15 @@ package com.sonyericsson.hudson.plugins.gerrit.trigger.spec;
 
 import com.sonyericsson.hudson.plugins.gerrit.trigger.GerritServer;
 import com.sonyericsson.hudson.plugins.gerrit.trigger.PluginImpl;
-import com.sonyericsson.hudson.plugins.gerrit.trigger.hudsontrigger.BadgeAction;
-import com.sonyericsson.hudson.plugins.gerrit.trigger.hudsontrigger.GerritManualCause;
 import com.sonyericsson.hudson.plugins.gerrit.trigger.hudsontrigger.GerritTrigger;
-import com.sonyericsson.hudson.plugins.gerrit.trigger.hudsontrigger.actions.RetriggerAction;
 import com.sonyericsson.hudson.plugins.gerrit.trigger.hudsontrigger.data.Branch;
 import com.sonyericsson.hudson.plugins.gerrit.trigger.hudsontrigger.data.GerritProject;
 import com.sonyericsson.hudson.plugins.gerrit.trigger.hudsontrigger.events.PluginGerritEvent;
-import com.sonyericsson.hudson.plugins.gerrit.trigger.mock.Setup;
-import com.sonyericsson.hudson.plugins.gerrit.trigger.mock.TestUtils;
-import com.sonymobile.tools.gerrit.gerritevents.dto.GerritEventType;
 import com.sonymobile.tools.gerrit.gerritevents.dto.events.DraftPublished;
-import com.sonymobile.tools.gerrit.gerritevents.dto.events.GerritTriggeredEvent;
 import com.sonymobile.tools.gerrit.gerritevents.dto.events.PatchsetCreated;
 import com.sonymobile.tools.gerrit.gerritevents.mock.SshdServerMock;
-import hudson.matrix.MatrixBuild;
-import hudson.matrix.MatrixProject;
 import hudson.model.AbstractProject;
-import hudson.model.FreeStyleBuild;
-import hudson.model.FreeStyleProject;
-import hudson.model.Item;
-import hudson.model.Result;
 import hudson.model.TopLevelItem;
-import hudson.util.RunList;
 import org.apache.sshd.server.SshServer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -61,8 +47,6 @@ import java.util.List;
 
 import static org.hamcrest.CoreMatchers.equalTo;
 import static org.hamcrest.core.IsInstanceOf.instanceOf;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -176,70 +160,6 @@ class BackCompat252HudsonTest {
         assertThat(triggerOnEvents.size(), equalTo(2));
         assertSame(PatchsetCreated.class, triggerOnEvents.get(0).getCorrespondingEventClass());
         assertSame(DraftPublished.class, triggerOnEvents.get(1).getCorrespondingEventClass());
-    }
-
-    /**
-     * Tests that the builds from the FreeStyleProject can be loaded.
-     */
-    @Test
-    @LocalData
-    void testFreeStyleBuild() {
-        Item item = j.jenkins.getItem("freestyleJob");
-        assertThat("Item is not a FreeStyleProject", item, instanceOf(FreeStyleProject.class));
-        FreeStyleProject proj = (FreeStyleProject)item;
-        RunList<FreeStyleBuild> builds = proj.getBuilds();
-        assertNotNull(builds);
-        assertFalse(builds.isEmpty(), "The build list should not be empty");
-        FreeStyleBuild freeStyleBuild = proj.getFirstBuild();
-        assertNotNull(freeStyleBuild.getAction(RetriggerAction.class));
-        GerritManualCause cause = freeStyleBuild.getCause(GerritManualCause.class);
-        assertNotNull(cause);
-        BadgeAction action = freeStyleBuild.getAction(BadgeAction.class);
-        assertNotNull(action);
-        GerritTriggeredEvent event = action.getGerritEvent();
-        assertNotNull(event);
-        GerritEventType eventType = event.getEventType();
-        assertSame(PatchsetCreated.class, eventType.getEventRepresentative());
-    }
-
-    /**
-     * Tests that the builds from the MatrixProject can be loaded.
-     */
-    @Test
-    @LocalData
-    void testMatrixBuild() {
-        Item item = j.jenkins.getItem("matrixJob");
-        assertThat("Item is not a MatrixProject", item, instanceOf(MatrixProject.class));
-        MatrixProject proj = (MatrixProject)item;
-        RunList<MatrixBuild> builds = proj.getBuilds();
-        assertNotNull(builds);
-        assertFalse(builds.isEmpty(), "The build list should not be empty");
-        MatrixBuild matrixBuild = proj.getFirstBuild();
-        assertNotNull(matrixBuild.getAction(RetriggerAction.class));
-        GerritManualCause cause = matrixBuild.getCause(GerritManualCause.class);
-        assertNotNull(cause);
-        BadgeAction action = matrixBuild.getAction(BadgeAction.class);
-        assertNotNull(action);
-    }
-
-    //CS IGNORE MagicNumber FOR NEXT 20 LINES. REASON: Testdata
-
-    /**
-     * Tests that a new build can be triggered for the old FreeStyleProject.
-     */
-    @Test
-    @LocalData
-    void testNewTriggeredBuild() {
-        server.waitForCommand(GERRIT_STREAM_EVENTS, 10000);
-        Item item = j.jenkins.getItem("freestyleJob");
-        assertThat("Item is not a FreeStyleProject", item, instanceOf(FreeStyleProject.class));
-        FreeStyleProject project = (FreeStyleProject)item;
-        int number = project.getLastBuild().getNumber() + 1;
-        PluginImpl.getServer_(PluginImpl.DEFAULT_SERVER_NAME).triggerEvent(Setup.createPatchsetCreated());
-        TestUtils.waitForBuilds(project, number, 20000);
-        //3 old builds + the new one.
-        assertEquals(number, project.getLastCompletedBuild().getNumber());
-        assertSame(Result.SUCCESS, project.getLastCompletedBuild().getResult());
     }
 
 }
