@@ -24,8 +24,11 @@
 
 package com.sonyericsson.hudson.plugins.gerrit.trigger;
 
+import com.sonyericsson.hudson.plugins.gerrit.trigger.config.IGerritHudsonTriggerConfig;
 import com.sonyericsson.hudson.plugins.gerrit.trigger.hudsontrigger.GerritConnectionListener;
 import com.sonyericsson.hudson.plugins.gerrit.trigger.version.GerritVersionChecker;
+import com.sonymobile.tools.gerrit.gerritevents.GerritQueryHandler;
+import com.sonymobile.tools.gerrit.gerritevents.GerritRestQueryHandler;
 
 import com.sonyericsson.jenkins.plugins.bfa.test.utils.Whitebox;
 import org.junit.jupiter.api.AfterEach;
@@ -183,5 +186,47 @@ public class GerritServerTest {
         listener.checkGerritVersionFeatures();
 
         assertFalse(gerritServerOne.hasDisabledFeatures());
+    }
+
+    /**
+     * Tests that {@link GerritServer#getQueryHandler()} uses the REST handler when the REST API is enabled.
+     */
+    @Test
+    void testGetQueryHandlerUsesRestWhenRestApiEnabled() {
+        IGerritHudsonTriggerConfig config = mock(IGerritHudsonTriggerConfig.class);
+        when(config.isUseRestApi()).thenReturn(true);
+        when(config.isUseHttpsPoller()).thenReturn(false);
+        gerritServerOne.setConfig(config);
+
+        assertTrue(gerritServerOne.getQueryHandler() instanceof GerritRestQueryHandler);
+    }
+
+    /**
+     * Tests that {@link GerritServer#getQueryHandler()} uses the REST handler when HTTPS polling is enabled,
+     * even if the REST API is not used for reviews.
+     */
+    @Test
+    void testGetQueryHandlerUsesRestWhenHttpsPollerEnabled() {
+        IGerritHudsonTriggerConfig config = mock(IGerritHudsonTriggerConfig.class);
+        when(config.isUseRestApi()).thenReturn(false);
+        when(config.isUseHttpsPoller()).thenReturn(true);
+        gerritServerOne.setConfig(config);
+
+        assertTrue(gerritServerOne.getQueryHandler() instanceof GerritRestQueryHandler);
+    }
+
+    /**
+     * Tests that {@link GerritServer#getQueryHandler()} uses the SSH handler when neither the REST API nor
+     * HTTPS polling is enabled.
+     */
+    @Test
+    void testGetQueryHandlerUsesSshByDefault() {
+        IGerritHudsonTriggerConfig config = mock(IGerritHudsonTriggerConfig.class);
+        when(config.isUseRestApi()).thenReturn(false);
+        when(config.isUseHttpsPoller()).thenReturn(false);
+        gerritServerOne.setConfig(config);
+
+        assertTrue(gerritServerOne.getQueryHandler() instanceof GerritQueryHandler);
+        assertFalse(gerritServerOne.getQueryHandler() instanceof GerritRestQueryHandler);
     }
 }
