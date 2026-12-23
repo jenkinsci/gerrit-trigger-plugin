@@ -2,7 +2,7 @@
 <j:jelly xmlns:j="jelly:core" xmlns:st="jelly:stapler" xmlns:d="jelly:define" xmlns:l="/lib/layout" xmlns:t="/lib/hudson" xmlns:f="/lib/form">
     <div title="${it.tooltip}">
         <a href="${it.url}" target="_new">
-            <img src="${rootURL}/plugin/gerrit-trigger/images/icon16.png" border="0"/> ${it.text}
+            <l:icon src="symbol-gerrit plugin-gerrit-trigger" class="icon-sm"/> ${it.text}
         </a>
     </div>
 </j:jelly>

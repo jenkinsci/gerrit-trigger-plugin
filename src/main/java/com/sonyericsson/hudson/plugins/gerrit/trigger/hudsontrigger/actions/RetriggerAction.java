@@ -39,7 +39,6 @@ import org.kohsuke.stapler.StaplerRequest2;
 import org.kohsuke.stapler.StaplerResponse2;
 import org.kohsuke.stapler.verb.POST;
 
-import static com.sonyericsson.hudson.plugins.gerrit.trigger.utils.StringUtil.getPluginImageUrl;
 
 /**
  * Action that retriggers one build with the same event parameters as the build this trigger is in.
@@ -66,7 +65,7 @@ public class RetriggerAction implements Action {
 
     @Override
     public String getIconFileName() {
-        return getPluginImageUrl("icon_retrigger24.png");
+        return "symbol-gerrit-retrigger plugin-gerrit-trigger";
     }
 
     @Override
