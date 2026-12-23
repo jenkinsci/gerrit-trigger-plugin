@@ -23,19 +23,14 @@
  */
 package com.sonyericsson.hudson.plugins.gerrit.trigger.spec;
 
-import com.sonyericsson.hudson.plugins.gerrit.trigger.GerritServer;
-import com.sonyericsson.hudson.plugins.gerrit.trigger.PluginImpl;
 import com.sonyericsson.hudson.plugins.gerrit.trigger.hudsontrigger.GerritTrigger;
 import com.sonyericsson.hudson.plugins.gerrit.trigger.hudsontrigger.data.Branch;
 import com.sonyericsson.hudson.plugins.gerrit.trigger.hudsontrigger.data.GerritProject;
 import com.sonyericsson.hudson.plugins.gerrit.trigger.hudsontrigger.events.PluginGerritEvent;
 import com.sonymobile.tools.gerrit.gerritevents.dto.events.DraftPublished;
 import com.sonymobile.tools.gerrit.gerritevents.dto.events.PatchsetCreated;
-import com.sonymobile.tools.gerrit.gerritevents.mock.SshdServerMock;
 import hudson.model.AbstractProject;
 import hudson.model.TopLevelItem;
-import org.apache.sshd.server.SshServer;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -60,52 +55,13 @@ import static org.hamcrest.MatcherAssert.assertThat;
 class BackCompat252HudsonTest {
 
     /**
-     * The stream-events command.
-     */
-    protected static final String GERRIT_STREAM_EVENTS = "gerrit stream-events";
-    /**
      * An instance of Jenkins Rule.
      */
     private JenkinsRule j;
-    private SshServer sshd;
-    private SshdServerMock server;
 
-    /**
-     * Starts up the sshd server.
-     *
-     * @param rule the jenkins rule
-     *
-     * @throws Exception if so
-     */
     @BeforeEach
-    void setUp(JenkinsRule rule) throws Exception {
+    void setUp(JenkinsRule rule) {
         j = rule;
-        SshdServerMock.generateKeyPair();
-
-        server = new SshdServerMock();
-        sshd = SshdServerMock.startServer(server);
-        GerritServer gerritServer = PluginImpl.getFirstServer_();
-        assertNotNull(gerritServer);
-        gerritServer.stopConnection();
-        SshdServerMock.configureFor(sshd, gerritServer);
-        gerritServer.startConnection();
-        server.returnCommandFor("gerrit ls-projects", SshdServerMock.EofCommandMock.class);
-        server.returnCommandFor(GERRIT_STREAM_EVENTS, SshdServerMock.CommandMock.class);
-        server.returnCommandFor("gerrit review.*", SshdServerMock.EofCommandMock.class);
-        server.returnCommandFor("gerrit version", SshdServerMock.EofCommandMock.class);
-        SshdServerMock.configureFor(sshd, PluginImpl.getFirstServer_());
-    }
-
-    /**
-     * Shuts down the sshd server.
-     *
-     * @throws Exception if so
-     */
-    @AfterEach
-    void tearDown() throws Exception {
-        server.stopServer(sshd);
-        sshd = null;
-        server = null;
     }
 
     /**
