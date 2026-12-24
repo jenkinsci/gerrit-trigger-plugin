@@ -28,7 +28,6 @@ import static com.sonymobile.tools.gerrit.gerritevents.watchdog.WatchTimeExcepti
 import static com.sonymobile.tools.gerrit.gerritevents.watchdog.WatchTimeExceptionData.Time.MAX_MINUTE;
 import static com.sonymobile.tools.gerrit.gerritevents.watchdog.WatchTimeExceptionData.Time.MIN_HOUR;
 import static com.sonymobile.tools.gerrit.gerritevents.watchdog.WatchTimeExceptionData.Time.MIN_MINUTE;
-import static com.sonyericsson.hudson.plugins.gerrit.trigger.utils.StringUtil.PLUGIN_IMAGES_URL;
 import hudson.Extension;
 import hudson.Functions;
 import hudson.RelativePath;
@@ -398,7 +397,7 @@ public class GerritServer implements Describable<GerritServer>, Action {
 
     @Override
     public String getIconFileName() {
-        return PLUGIN_IMAGES_URL + "icon24.png";
+        return "symbol-gerrit plugin-gerrit-trigger";
     }
 
     @Override

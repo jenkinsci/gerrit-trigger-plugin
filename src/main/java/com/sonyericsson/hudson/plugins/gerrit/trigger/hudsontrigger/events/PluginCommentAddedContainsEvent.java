@@ -112,10 +112,15 @@ public class PluginCommentAddedContainsEvent extends PluginGerritEvent
         if (!super.shouldTriggerOn(event)) {
             return false;
         }
+        CommentAdded ca = (CommentAdded)event;
+        String comment = ca.getComment();
+        logger.debug("input comment: '{}'", comment);
+        if (comment == null) {
+            // e.g. a vote without a message: there is no text to look for the expression in
+            return false;
+        }
         Pattern p = Pattern
                 .compile(commentAddedCommentContains, Pattern.DOTALL | Pattern.MULTILINE);
-        CommentAdded ca = (CommentAdded)event;
-        logger.debug("input comment: '{}'", ca.getComment());
-        return p.matcher(ca.getComment()).find();
+        return p.matcher(comment).find();
     }
 }

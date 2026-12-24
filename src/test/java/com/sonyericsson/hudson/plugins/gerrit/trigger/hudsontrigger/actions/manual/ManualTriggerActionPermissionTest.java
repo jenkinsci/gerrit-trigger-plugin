@@ -28,8 +28,8 @@ import org.htmlunit.Page;
 import org.htmlunit.html.HtmlForm;
 import org.htmlunit.html.HtmlPage;
 import com.sonyericsson.hudson.plugins.gerrit.trigger.GerritServer;
+import com.sonyericsson.hudson.plugins.gerrit.trigger.Messages;
 import com.sonyericsson.hudson.plugins.gerrit.trigger.PluginImpl;
-import hudson.Functions;
 import hudson.model.Hudson;
 import hudson.model.Item;
 import hudson.model.Run;
@@ -38,16 +38,17 @@ import hudson.scm.SCM;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import org.jvnet.hudson.test.Actions;
 import org.jvnet.hudson.test.JenkinsRule;
 import org.jvnet.hudson.test.MockAuthorizationStrategy;
 import org.jvnet.hudson.test.junit.jupiter.WithJenkins;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 //CS IGNORE MagicNumber FOR NEXT 200 LINES. REASON: Test-data.
 
@@ -100,11 +101,11 @@ class ManualTriggerActionPermissionTest {
     void testGetGetUrlNameNotPermitted() throws Exception {
         //add a server so that the manual trigger action URL can be accessed by users with proper access rights.
         PluginImpl.getInstance().addServer(new GerritServer("testServer"));
-        ManualTriggerAction action = getManualTriggerAction();
         JenkinsRule.WebClient wc = j.createWebClient();
         HtmlPage page = wc.goTo("");
 
-        assertFalse(hasLinkTo(page, action), "Anonymous should not see the RootAction");
+        assertFalse(Actions.hasAction(page, Messages.ManualGerritTrigger()),
+                "Anonymous should not see the RootAction");
     }
 
     /**
@@ -117,10 +118,9 @@ class ManualTriggerActionPermissionTest {
     void testGetUrlName() throws Exception {
         //add a server so that the manual trigger action URL can be accessed by users with proper access rights.
         PluginImpl.getInstance().addServer(new GerritServer("testServer"));
-        ManualTriggerAction action = getManualTriggerAction();
         JenkinsRule.WebClient wc = j.createWebClient().login("admin", "admin");
         HtmlPage page = wc.goTo("");
-        assertTrue(hasLinkTo(page, action), "Admin should see the RootAction");
+        assertTrue(Actions.hasAction(page, Messages.ManualGerritTrigger()), "Admin should see the RootAction");
     }
 
     /**
@@ -133,23 +133,48 @@ class ManualTriggerActionPermissionTest {
     void testGetUrlNamePrivileged() throws Exception {
         //add a server so that the manual trigger action URL can be accessed by users with proper access rights.
         PluginImpl.getInstance().addServer(new GerritServer("testServer"));
-        ManualTriggerAction action = getManualTriggerAction();
         JenkinsRule.WebClient wc = j.createWebClient().login("bobby", "bobby");
         HtmlPage page = wc.goTo("");
-        assertTrue(hasLinkTo(page, action), "Bobby should see the RootAction");
+        assertTrue(Actions.hasAction(page, Messages.ManualGerritTrigger()), "Bobby should see the RootAction");
     }
 
     /**
-     * Whether the page links to the action. Root actions are in the header's menu,
-     * which is a template until it is opened, so the page source is searched rather than its anchors.
+     * Tests that the link on the main-page leads to the {@link ManualTriggerAction} root url,
+     * regardless of which view it is shown in.
      *
-     * @param page the page.
-     * @param action the action.
-     * @return true if the page links to the action.
+     * @throws Exception if so.
      */
-    private boolean hasLinkTo(HtmlPage page, ManualTriggerAction action) {
-        String href = "href=\"" + Functions.joinPath(j.contextPath, action.getUrlName()) + "\"";
-        return page.getWebResponse().getContentAsString().contains(href);
+    @Test
+    void testViewLinkTarget() throws Exception {
+        PluginImpl.getInstance().addServer(new GerritServer("testServer"));
+        JenkinsRule.WebClient wc = j.createWebClient().login("bobby", "bobby");
+        HtmlPage page = wc.goTo("");
+        Page target = Actions.clickAction(page, Messages.ManualGerritTrigger());
+        assertEquals(j.getURL() + "gerrit_manual_trigger/", target.getUrl().toString().replaceFirst("(?<!/)$", "/"),
+                "The link should lead to the root action");
+        assertEquals(200, target.getWebResponse().getStatusCode());
+    }
+
+    /**
+     * Tests that the link is hidden when no server has the manual trigger enabled, even for an Administrator.
+     *
+     * @throws Exception if so.
+     */
+    @Test
+    void testViewLinkHiddenWithoutServers() throws Exception {
+        JenkinsRule.WebClient wc = j.createWebClient().login("admin", "admin");
+        HtmlPage page = wc.goTo("");
+        assertFalse(Actions.hasAction(page, Messages.ManualGerritTrigger()),
+                "The link should be hidden without any enabled server");
+    }
+
+    /**
+     * Tests that the {@link ManualTriggerViewLink} always points at the root url of the action.
+     */
+    @Test
+    void testViewLinkUrlName() {
+        ManualTriggerAction action = getManualTriggerAction();
+        assertEquals("/" + action.getUrlName(), new ManualTriggerViewLink(action).getUrlName());
     }
 
     /**
