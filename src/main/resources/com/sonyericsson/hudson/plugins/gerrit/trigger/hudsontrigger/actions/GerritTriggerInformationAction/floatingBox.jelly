@@ -22,8 +22,10 @@
   ~ THE SOFTWARE.
   -->
 <?jelly escape-by-default='true'?>
-<j:jelly xmlns:j="jelly:core">
-    <j:if test="${action.hasErrorMessage()}">
+<j:jelly xmlns:j="jelly:core" xmlns:l="/lib/layout">
+    <!-- the new job page shows the problem in its annotations, see DynamicTriggerConfigurationAnnotation -->
+    <l:userExperimentalFlag var="newJobPage" flagClassName="jenkins.model.experimentalflags.NewJobPageUserExperimentalFlag"/>
+    <j:if test="${!newJobPage and action.hasErrorMessage()}">
     <div class="error">
         ${%Problem with Gerrit dynamic trigger configuration:}${action.errorMessage}
     </div>
