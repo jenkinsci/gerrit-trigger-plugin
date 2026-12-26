@@ -25,71 +25,62 @@
 <j:jelly xmlns:j="jelly:core" xmlns:st="jelly:stapler" xmlns:d="jelly:define" xmlns:l="/lib/layout"
          xmlns:t="/lib/hudson" xmlns:s="/lib/form" xmlns:p="/lib/hudson/project">
     <l:ajax>
-        <l:pane id="triggerMonitor" title="${%Triggered Builds}" width="3">
-            <j:set var="monitor" value="${request2.session.getAttribute('trigger_monitor')}"/>
-            <j:forEach items="${monitor.eventsIterator}" var="state">
-                <tr>
-                    <td width="14">
-                        <div class="gt-search__monitor-cell">
-                            <l:icon class="${state.ballColor} icon-sm" />
-                        </div>
-                    </td>
-                    <td colspan="2" style="font-weight: bold;">
-                        <div class="gt-search__monitor-cell">
-                            <l:icon src="symbol-gerrit plugin-gerrit-trigger" class="icon-sm"/>
-                            <a href="${it.getGerritUrl(state.event)}" target="_new">
-                                ${state.event.change.number},${state.event.patchSet.number}
-                            </a>
-                        </div>
-                    </td>
-                </tr>
-                <j:choose>
-                    <j:when test="${state.isUnTriggered()}">
-                        <tr>
-                            <td colspan="3" align="center">
-                                ${%No jobs triggered for this event}
-                            </td>
-                        </tr>
-                    </j:when>
-                    <j:otherwise>
-                        <j:forEach var="build" items="${state.builds}">
-                            <tr>
-                                <td width="14">
-                                    <st:nbsp/>
-                                </td>
+        <j:set var="monitor" value="${request2.session.getAttribute('trigger_monitor')}"/>
+        <j:set var="monitorEmpty" value="${empty(monitor)}"/>
+        <j:if test="${!empty(monitor)}">
+            <j:set var="monitorEmpty" value="${empty(monitor.events)}"/>
+        </j:if>
+        <section id="triggerMonitor"
+                 class="gt-trigger-monitor ${monitorEmpty ? 'gt-trigger-monitor--empty' : ''}"
+                 aria-labelledby="triggerMonitorTitle">
+            <h2 id="triggerMonitorTitle" class="gt-trigger-monitor__title">${%Triggered Builds}</h2>
+            <j:choose>
+                <j:when test="${monitorEmpty}">
+                    <p class="gt-trigger-monitor__empty">${%No triggered builds yet}</p>
+                </j:when>
+                <j:otherwise>
+                    <ul class="gt-trigger-monitor__events">
+                        <j:forEach items="${monitor.events}" var="state">
+                            <li class="gt-trigger-monitor__event">
+                                <div class="gt-trigger-monitor__event-head">
+                                    <l:icon class="${state.ballColor} icon-sm"/>
+                                    <l:icon src="symbol-gerrit plugin-gerrit-trigger" class="icon-sm"/>
+                                    <a href="${it.getGerritUrl(state.event)}" target="_blank" rel="noopener">
+                                        ${state.event.change.number},${state.event.patchSet.number}
+                                    </a>
+                                </div>
                                 <j:choose>
-                                    <j:when test="${build.hasBuild()}">
-                                        <td width="18">
-                                            <div class="gt-search__monitor-cell">
-                                                <l:icon class="${build.build.iconColor.iconClassName} icon-sm"/>
-                                            </div>
-                                        </td>
-                                        <td>
-                                            <div class="gt-search__monitor-cell">
-                                              <a href="${rootURL}/${build.project.url}">${build.project.fullDisplayName}</a>
-                                              <st:nbsp/>
-                                              <st:nbsp/>
-                                              <a href="${rootURL}/${build.build.url}">${build.build.DisplayName}</a>
-                                            </div>
-                                        </td>
+                                    <j:when test="${state.isUnTriggered()}">
+                                        <p class="gt-trigger-monitor__empty">
+                                            ${%No jobs triggered for this event}
+                                        </p>
                                     </j:when>
                                     <j:otherwise>
-                                        <td width="14">
-                                            <div class="gt-search__monitor-cell">
-                                                <l:icon class="icon-grey-anime icon-sm"/>
-                                            </div>
-                                        </td>
-                                        <td>
-                                            <a href="${rootURL}/${build.project.url}">${build.project.fullDisplayName}</a>
-                                        </td>
+                                        <ul class="gt-trigger-monitor__builds">
+                                            <j:forEach var="build" items="${state.builds}">
+                                                <li class="gt-trigger-monitor__build">
+                                                    <j:choose>
+                                                        <j:when test="${build.hasBuild()}">
+                                                            <l:icon class="${build.build.iconColor.iconClassName} icon-sm"/>
+                                                            <a href="${rootURL}/${build.project.url}">${build.project.fullDisplayName}</a>
+                                                            <a href="${rootURL}/${build.build.url}">${build.build.DisplayName}</a>
+                                                        </j:when>
+                                                        <j:otherwise>
+                                                            <l:icon class="icon-grey-anime icon-sm"/>
+                                                            <a href="${rootURL}/${build.project.url}">${build.project.fullDisplayName}</a>
+                                                        </j:otherwise>
+                                                    </j:choose>
+                                                </li>
+                                            </j:forEach>
+                                        </ul>
                                     </j:otherwise>
                                 </j:choose>
-                            </tr>
+                            </li>
                         </j:forEach>
-                    </j:otherwise>
-                </j:choose>
-            </j:forEach>
-        </l:pane>
+                    </ul>
+                </j:otherwise>
+            </j:choose>
+        </section>
         <j:if test="${ajax==null}">
             <div class="widget-refresh-reference" data-id="triggerMonitor" data-url="./ajaxTriggerMonitor"/>
             <st:adjunct includes="lib.hudson.widget-refresh"/>
