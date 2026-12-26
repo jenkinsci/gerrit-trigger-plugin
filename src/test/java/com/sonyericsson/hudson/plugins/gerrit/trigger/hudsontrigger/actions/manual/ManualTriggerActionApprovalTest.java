@@ -49,6 +49,7 @@ import org.jvnet.hudson.test.JenkinsRule;
 import org.jvnet.hudson.test.junit.jupiter.WithJenkins;
 
 import java.net.URL;
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.hamcrest.core.IsInstanceOf.instanceOf;
@@ -196,6 +197,16 @@ class ManualTriggerActionApprovalTest {
         assertEquals(COLUMN_COUNT, resultTable.getByXPath("./colgroup/col").size());
         assertEquals(COLUMN_COUNT, resultTable.getByXPath("./thead/tr[1]/th").size());
         assertFalse(resultTable.getAttribute("data-resize-label").isEmpty());
+        DomElement projectHeader = page.getFirstByXPath(
+                "//table[@name='searchResultTable']/thead/tr[1]/th[button[@data-sort-column='project']]");
+        assertNotNull(projectHeader);
+        assertEquals("none", projectHeader.getAttribute("aria-sort"));
+        List<DomElement> projectRows = resultTable.getByXPath(
+                "./tbody/tr[not(contains(@class,'gDetails'))]");
+        assertFalse(projectRows.isEmpty());
+        for (DomElement row : projectRows) {
+            assertFalse(row.getAttribute("data-project").isEmpty());
+        }
         List<HtmlButton> rowButtons = buildForm.getByXPath(".//button[@name='selectedIds']");
         List<HtmlInput> rowCheckboxes = buildForm.getByXPath(".//input[@name='selectedRow']");
         assertFalse(rowButtons.isEmpty());
@@ -347,5 +358,87 @@ class ManualTriggerActionApprovalTest {
         assertEquals("separator", resizers.get(0).getAttribute("role"));
         assertEquals("vertical", resizers.get(0).getAttribute("aria-orientation"));
         assertEquals("0", resizers.get(0).getAttribute("tabindex"));
+    }
+
+    /**
+     * Tests sorting result rows by project with JavaScript enabled.
+     *
+     * @throws Exception if so.
+     */
+    @Test
+    void testProjectColumnSorting() throws Exception {
+        JenkinsRule.WebClient client = j.createWebClient();
+        HtmlPage page = client.goTo("gerrit_manual_trigger");
+        page = j.submit(page.getFormByName("theSearch"));
+
+        DomElement projectHeader = page.getFirstByXPath(
+                "//table[@name='searchResultTable']/thead/tr[1]/th[button[@data-sort-column='project']]");
+        assertNotNull(projectHeader);
+        assertEquals("none", projectHeader.getAttribute("aria-sort"));
+        HtmlButton sortButton = projectHeader.getFirstByXPath(
+                ".//button[@data-sort-column='project']");
+        assertNotNull(sortButton);
+
+        assertEquals(List.of("project", "zeta/project", "alpha/project"), orderedProjects(page));
+        assertRowGroupsPaired(page);
+
+        HtmlInput checkbox = page.getFirstByXPath(".//input[@name='selectedRow']");
+        assertNotNull(checkbox);
+        String selectedValue = checkbox.getValueAttribute();
+        checkbox.click();
+        assertEquals("1", page.getElementById("gt-selected-count").getTextContent().trim());
+
+        sortButton.click();
+        assertEquals("ascending", projectHeader.getAttribute("aria-sort"));
+        assertEquals(List.of("alpha/project", "project", "zeta/project"), orderedProjects(page));
+        assertRowGroupsPaired(page);
+        assertTrue(checkbox.isChecked());
+        assertEquals(selectedValue, checkbox.getValueAttribute());
+        assertEquals("1", page.getElementById("gt-selected-count").getTextContent().trim());
+
+        sortButton.click();
+        assertEquals("descending", projectHeader.getAttribute("aria-sort"));
+        assertEquals(List.of("zeta/project", "project", "alpha/project"), orderedProjects(page));
+        assertRowGroupsPaired(page);
+        assertTrue(checkbox.isChecked());
+
+        sortButton.click();
+        assertEquals("none", projectHeader.getAttribute("aria-sort"));
+        assertEquals(List.of("project", "zeta/project", "alpha/project"), orderedProjects(page));
+        assertRowGroupsPaired(page);
+        assertTrue(checkbox.isChecked());
+    }
+
+    /**
+     * Returns the project attribute of result rows in current DOM order.
+     *
+     * @param page the page.
+     * @return the ordered project names.
+     */
+    private List<String> orderedProjects(HtmlPage page) {
+        List<DomElement> rows = page.getByXPath(
+                "//table[@name='searchResultTable']/tbody/tr[not(contains(@class,'gDetails'))]");
+        List<String> projects = new ArrayList<>();
+        for (DomElement row : rows) {
+            projects.add(row.getAttribute("data-project"));
+        }
+        return projects;
+    }
+
+    /**
+     * Verifies that every result row is immediately followed by its details row.
+     *
+     * @param page the page.
+     */
+    private void assertRowGroupsPaired(HtmlPage page) {
+        List<DomElement> rows = page.getByXPath(
+                "//table[@name='searchResultTable']/tbody/tr[not(contains(@class,'gDetails'))]");
+        for (DomElement row : rows) {
+            List<DomElement> siblings = row.getByXPath("following-sibling::*[1]");
+            assertEquals(1, siblings.size(), "details row must follow " + row.getId());
+            DomElement details = siblings.get(0);
+            assertTrue(details.getAttribute("class").contains("gDetails"));
+            assertEquals("rowDetails" + row.getId(), details.getId());
+        }
     }
 }

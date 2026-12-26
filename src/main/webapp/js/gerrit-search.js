@@ -374,6 +374,105 @@ Behaviour.specify(".gt-search__table", "gerrit-search-columns", 0, function(tabl
     });
 });
 
+Behaviour.specify(".gt-search__table", "gerrit-search-project-sort", 0, function(table) {
+    const tbody = table.getElementsByTagName("tbody")[0];
+    const sortButton = table.querySelector(".gt-search__sort[data-sort-column='project']");
+    if (tbody === undefined || sortButton === null) {
+        return;
+    }
+    const headerCell = sortButton.closest("th");
+    const storageKey = "gerrit-trigger-project-sort";
+    const rows = Array.from(tbody.rows).filter(function(row) {
+        return row.id && !row.classList.contains("gDetails") && row.hasAttribute("data-project");
+    });
+    if (headerCell === null || rows.length === 0) {
+        return;
+    }
+    rows.forEach(function(row, index) {
+        row.setAttribute("data-sort-index", String(index));
+    });
+
+    function detailsRowFor(row) {
+        const details = document.getElementById("rowDetails" + row.id);
+        return details !== null && details.parentNode === tbody ? details : null;
+    }
+
+    function appendRowGroup(row) {
+        const details = detailsRowFor(row);
+        tbody.appendChild(row);
+        if (details !== null) {
+            tbody.appendChild(details);
+        }
+    }
+
+    function compareRows(a, b, direction) {
+        const aProject = (a.getAttribute("data-project") || "").toLowerCase();
+        const bProject = (b.getAttribute("data-project") || "").toLowerCase();
+        let comparison = 0;
+        if (aProject < bProject) {
+            comparison = -1;
+        } else if (aProject > bProject) {
+            comparison = 1;
+        }
+        if (comparison !== 0) {
+            return direction === "descending" ? -comparison : comparison;
+        }
+        return Number(a.getAttribute("data-sort-index")) - Number(b.getAttribute("data-sort-index"));
+    }
+
+    function applySort(state) {
+        headerCell.setAttribute("aria-sort", state);
+        if (state === "none") {
+            rows.forEach(appendRowGroup);
+        } else {
+            rows.slice().sort(function(a, b) {
+                return compareRows(a, b, state);
+            }).forEach(appendRowGroup);
+        }
+        try {
+            if (state === "none") {
+                window.localStorage.removeItem(storageKey);
+            } else {
+                window.localStorage.setItem(storageKey, state);
+            }
+        } catch (ignored) {
+            // Storage can be unavailable; sorting still works for this page view.
+        }
+    }
+
+    function readSavedState() {
+        try {
+            const stored = window.localStorage.getItem(storageKey);
+            if (stored === "ascending" || stored === "descending") {
+                return stored;
+            }
+        } catch (ignored) {
+            // Ignore unavailable or invalid stored state.
+        }
+        return "none";
+    }
+
+    let state = readSavedState();
+    if (state === "none") {
+        headerCell.setAttribute("aria-sort", "none");
+    } else {
+        applySort(state);
+    }
+
+    sortButton.addEventListener("click", function(event) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (state === "none") {
+            state = "ascending";
+        } else if (state === "ascending") {
+            state = "descending";
+        } else {
+            state = "none";
+        }
+        applySort(state);
+    });
+});
+
 Behaviour.specify(".gt-server-switch", "gerrit-search-server-switch", 0, function(select) {
     select.addEventListener("change", function() {
         if (select.form !== null) {

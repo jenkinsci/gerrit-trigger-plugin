@@ -892,6 +892,16 @@ public class SshdServerMock implements CommandFactory {
                         new OutputStreamWriter(getOutputStream(), StandardCharsets.UTF_8)))) {
                 logger.info("Sending: " + change);
                 out.println(change);
+                JSONObject zeta = JSONObject.fromObject(change.toString());
+                zeta.put(PROJECT, "zeta/project");
+                zeta.put(NUMBER, "101");
+                zeta.put(ID, "I2343434345");
+                out.println(zeta);
+                JSONObject alpha = JSONObject.fromObject(change.toString());
+                alpha.put(PROJECT, "alpha/project");
+                alpha.put(NUMBER, "102");
+                alpha.put(ID, "I2343434346");
+                out.println(alpha);
             }
             this.stop(0);
         }

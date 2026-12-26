@@ -304,6 +304,47 @@ body:has(.gt-manual-trigger) #main-panel {
   overflow-wrap: anywhere;
 }
 
+.gt-search__sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.gt-search__sort:focus-visible {
+  outline: 2px solid var(--focus-input-border, currentColor);
+  outline-offset: 2px;
+}
+
+.gt-search__sort-indicator {
+  flex: none;
+  font-size: 0.8em;
+  line-height: 1;
+}
+
+.gt-search__sort-indicator::before {
+  content: "\2195";
+  opacity: 0.55;
+}
+
+.gt-search__table > thead > tr > th[aria-sort="ascending"] .gt-search__sort-indicator::before {
+  content: "\2191";
+  opacity: 1;
+}
+
+.gt-search__table > thead > tr > th[aria-sort="descending"] .gt-search__sort-indicator::before {
+  content: "\2193";
+  opacity: 1;
+}
+
 .gt-col-resizer {
   position: absolute;
   top: 0;

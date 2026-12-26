@@ -155,7 +155,16 @@
                                               <th>${%Subject}</th>
                                               <th>${%Owner}</th>
                                               <th>${%Revision}</th>
-                                              <th>${%Project}</th>
+                                              <th aria-sort="none">
+                                                  <button type="button"
+                                                          class="gt-search__sort"
+                                                          data-sort-column="project"
+                                                          title="${%SortByProject}"
+                                                          aria-label="${%SortByProject}">
+                                                      <span class="gt-search__sort-label">${%Project}</span>
+                                                      <span class="gt-search__sort-indicator" aria-hidden="true"></span>
+                                                  </button>
+                                              </th>
                                               <th>${%Branch}</th>
                                               <th>${%Updated}</th>
                                               <th class="gt-table_cell--tight gt-search__vote-cell">${%V}</th>
@@ -168,7 +177,7 @@
                                                     <j:forEach var="patch" items="${res.getJSONArray('patchSets')}">
                                                         <j:set var="theId" value="${it.generateTheId(res, patch)}"/>
 
-                                                        <tr id="${theId}">
+                                                        <tr id="${theId}" data-project="${res.getString('project')}">
                                                             <td class="gt-table_cell--tight">
                                                                 <button type="button"
                                                                         class="gt-search__details"
