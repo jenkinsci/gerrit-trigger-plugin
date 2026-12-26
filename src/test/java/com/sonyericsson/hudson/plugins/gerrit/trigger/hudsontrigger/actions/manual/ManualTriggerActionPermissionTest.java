@@ -24,9 +24,14 @@
 package com.sonyericsson.hudson.plugins.gerrit.trigger.hudsontrigger.actions.manual;
 
 import org.htmlunit.FailingHttpStatusCodeException;
+import org.htmlunit.HttpMethod;
 import org.htmlunit.Page;
+import org.htmlunit.WebRequest;
 import org.htmlunit.html.HtmlForm;
+import org.htmlunit.html.HtmlInput;
 import org.htmlunit.html.HtmlPage;
+import org.htmlunit.html.HtmlSelect;
+import org.htmlunit.util.NameValuePair;
 import com.sonyericsson.hudson.plugins.gerrit.trigger.GerritServer;
 import com.sonyericsson.hudson.plugins.gerrit.trigger.Messages;
 import com.sonyericsson.hudson.plugins.gerrit.trigger.PluginImpl;
@@ -42,6 +47,9 @@ import org.jvnet.hudson.test.Actions;
 import org.jvnet.hudson.test.JenkinsRule;
 import org.jvnet.hudson.test.MockAuthorizationStrategy;
 import org.jvnet.hudson.test.junit.jupiter.WithJenkins;
+
+import java.net.URL;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -59,6 +67,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 @WithJenkins
 class ManualTriggerActionPermissionTest {
+
+    /**
+     * HTTP status code for forbidden requests.
+     */
+    private static final int HTTP_FORBIDDEN = 403;
 
     /**
      * Running test in Jenkins.
@@ -231,6 +244,167 @@ class ManualTriggerActionPermissionTest {
                     j.submit(form);
                 }, "Anonymous should not have been able to access the search page");
         assertEquals(403, e.getStatusCode());
+    }
+
+    /**
+     * Tests that the query field is wired to the auto-complete endpoint and help link is not outdated.
+     *
+     * @throws Exception if so.
+     */
+    @Test
+    void testSearchQueryAutoCompleteAttributes() throws Exception {
+        PluginImpl.getInstance().addServer(new GerritServer("testServer"));
+        ManualTriggerAction action = getManualTriggerAction();
+        JenkinsRule.WebClient wc = j.createWebClient().login("bobby", "bobby");
+
+        HtmlPage page = wc.goTo(action.getUrlName());
+        HtmlForm form = page.getFormByName("theSearch");
+        HtmlInput query = form.getInputByName("queryString");
+
+        String outerHtml = query.asXml();
+        assertTrue(query.getAttribute("class").contains("auto-complete"), outerHtml);
+        assertTrue(query.getAttribute("autocompleteurl")
+                .endsWith("/gerrit_manual_trigger/autoCompleteQuery"), outerHtml);
+        assertEquals(" ", query.getAttribute("autocompletedelimchar"), outerHtml);
+        assertEquals("selectedServer", query.getAttribute("filldependson"), outerHtml);
+        assertEquals("status:open project:my/project", query.getAttribute("placeholder"), outerHtml);
+        assertEquals("testServer", form.getInputByName("selectedServer").getValueAttribute());
+        assertFalse(page.asXml().contains("Documentation/2.15"));
+    }
+
+    /**
+     * Tests that the top-level server switch moves the session to the selected server.
+     *
+     * @throws Exception if so.
+     */
+    @Test
+    void testSelectServerSwitchesServer() throws Exception {
+        PluginImpl.getInstance().addServer(new GerritServer("testServer"));
+        PluginImpl.getInstance().addServer(new GerritServer("otherServer"));
+        ManualTriggerAction action = getManualTriggerAction();
+        JenkinsRule.WebClient wc = j.createWebClient().login("bobby", "bobby");
+
+        HtmlPage page = wc.goTo(action.getUrlName());
+        HtmlForm serverForm = page.getFormByName("theServer");
+        HtmlSelect serverSelect = serverForm.getSelectByName("selectedServer");
+        assertEquals("testServer", serverSelect.getSelectedOptions().get(0).getTextContent().trim());
+        assertTrue(serverSelect.getAttribute("class").contains("gt-server-switch"));
+        HtmlForm searchForm = page.getFormByName("theSearch");
+        assertEquals("testServer", searchForm.getInputByName("selectedServer").getValueAttribute());
+
+        HtmlPage switched = postSelectServer(wc, action, "otherServer");
+        HtmlForm switchedServerForm = switched.getFormByName("theServer");
+        assertEquals("otherServer", switchedServerForm.getSelectByName("selectedServer")
+                .getSelectedOptions().get(0).getTextContent().trim());
+        HtmlForm switchedSearchForm = switched.getFormByName("theSearch");
+        assertEquals("otherServer", switchedSearchForm.getInputByName("selectedServer").getValueAttribute());
+    }
+
+    /**
+     * Tests that an invalid server switch shows an error and keeps the current server.
+     *
+     * @throws Exception if so.
+     */
+    @Test
+    void testSelectServerRejectsUnknownServer() throws Exception {
+        PluginImpl.getInstance().addServer(new GerritServer("testServer"));
+        PluginImpl.getInstance().addServer(new GerritServer("otherServer"));
+        ManualTriggerAction action = getManualTriggerAction();
+        JenkinsRule.WebClient wc = j.createWebClient().login("bobby", "bobby");
+
+        wc.goTo(action.getUrlName());
+        HtmlPage rejected = postSelectServer(wc, action, "missingServer");
+
+        assertTrue(rejected.asXml().contains(Messages.ErrorServerNotEnabled()));
+        HtmlForm searchForm = rejected.getFormByName("theSearch");
+        assertEquals("testServer", searchForm.getInputByName("selectedServer").getValueAttribute());
+        HtmlForm serverForm = rejected.getFormByName("theServer");
+        assertEquals("testServer", serverForm.getSelectByName("selectedServer")
+                .getSelectedOptions().get(0).getTextContent().trim());
+    }
+
+    /**
+     * Tests that an anonymous user can not use the server switch endpoint.
+     *
+     * @throws Exception if so.
+     */
+    @Test
+    void testDoSelectServerNotPermitted() throws Exception {
+        PluginImpl.getInstance().addServer(new GerritServer("testServer"));
+        ManualTriggerAction action = getManualTriggerAction();
+        JenkinsRule.WebClient wc = j.createWebClient();
+        WebRequest request = new WebRequest(
+                new URL(j.getURL(), action.getUrlName() + "/selectServer"),
+                HttpMethod.POST);
+        request.setRequestParameters(List.of(new NameValuePair("selectedServer", "testServer")));
+
+        FailingHttpStatusCodeException e = assertThrows(FailingHttpStatusCodeException.class,
+                () -> wc.getPage(wc.addCrumb(request)));
+        assertEquals(HTTP_FORBIDDEN, e.getStatusCode());
+    }
+
+    /**
+     * Tests that a privileged user can use the query auto-complete endpoint.
+     *
+     * @throws Exception if so.
+     */
+    @Test
+    void testDoAutoCompleteQuery() throws Exception {
+        PluginImpl.getInstance().addServer(new GerritServer("testServer"));
+        ManualTriggerAction action = getManualTriggerAction();
+        JenkinsRule.WebClient wc = j.createWebClient().login("bobby", "bobby");
+        WebRequest request = new WebRequest(
+                new URL(j.getURL(), action.getUrlName() + "/autoCompleteQuery"),
+                HttpMethod.POST);
+        request.setRequestParameters(List.of(
+                new NameValuePair("value", "status:op"),
+                new NameValuePair("selectedServer", "testServer")));
+
+        Page result = wc.getPage(wc.addCrumb(request));
+
+        j.assertGoodStatus(result);
+        String body = result.getWebResponse().getContentAsString();
+        assertTrue(body.contains("status:open"), "Expected status:open suggestion in " + body);
+    }
+
+    /**
+     * Tests that an anonymous user can not use the query auto-complete endpoint.
+     *
+     * @throws Exception if so.
+     */
+    @Test
+    void testDoAutoCompleteQueryNotPermitted() throws Exception {
+        PluginImpl.getInstance().addServer(new GerritServer("testServer"));
+        ManualTriggerAction action = getManualTriggerAction();
+        JenkinsRule.WebClient wc = j.createWebClient();
+        WebRequest request = new WebRequest(
+                new URL(j.getURL(), action.getUrlName() + "/autoCompleteQuery"),
+                HttpMethod.POST);
+        request.setRequestParameters(List.of(new NameValuePair("value", "status:op")));
+
+        FailingHttpStatusCodeException e = assertThrows(FailingHttpStatusCodeException.class,
+                () -> wc.getPage(wc.addCrumb(request)));
+        assertEquals(HTTP_FORBIDDEN, e.getStatusCode());
+    }
+
+    /**
+     * Posts a server switch request and returns the redirected page.
+     *
+     * @param wc the web client.
+     * @param action the manual trigger action.
+     * @param serverName the server to select.
+     * @return the page after redirect.
+     * @throws Exception if so.
+     */
+    private HtmlPage postSelectServer(JenkinsRule.WebClient wc, ManualTriggerAction action,
+                                      String serverName) throws Exception {
+        WebRequest request = new WebRequest(
+                new URL(j.getURL(), action.getUrlName() + "/selectServer"),
+                HttpMethod.POST);
+        request.setRequestParameters(List.of(new NameValuePair("selectedServer", serverName)));
+        Page page = wc.getPage(wc.addCrumb(request));
+        j.assertGoodStatus(page);
+        return (HtmlPage)page;
     }
 
     /**

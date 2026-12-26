@@ -24,12 +24,18 @@
 
 package com.sonyericsson.hudson.plugins.gerrit.trigger.hudsontrigger.actions.manual;
 
+import org.htmlunit.HttpMethod;
+import org.htmlunit.WebRequest;
+import org.htmlunit.html.DomElement;
 import org.htmlunit.html.DomNode;
+import org.htmlunit.html.HtmlButton;
 import org.htmlunit.html.HtmlForm;
+import org.htmlunit.html.HtmlInput;
 import org.htmlunit.html.HtmlPage;
 import org.htmlunit.html.HtmlSpan;
 import org.htmlunit.html.HtmlTable;
 import org.htmlunit.html.HtmlTableCell;
+import org.htmlunit.util.NameValuePair;
 import com.sonyericsson.hudson.plugins.gerrit.trigger.GerritServer;
 import com.sonyericsson.hudson.plugins.gerrit.trigger.PluginImpl;
 import com.sonyericsson.hudson.plugins.gerrit.trigger.config.Config;
@@ -42,8 +48,15 @@ import org.junit.jupiter.api.Test;
 import org.jvnet.hudson.test.JenkinsRule;
 import org.jvnet.hudson.test.junit.jupiter.WithJenkins;
 
+import java.net.URL;
+import java.util.List;
+
 import static org.hamcrest.core.IsInstanceOf.instanceOf;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.hamcrest.MatcherAssert.assertThat;
 
 /**
@@ -54,6 +67,7 @@ class ManualTriggerActionApprovalTest {
 
     private static final int VERIFIED_COLUMN = 10;
     private static final int CODE_REVIEW_COLUMN = 11;
+    private static final int COLUMN_COUNT = 12;
     private static final int FIRST_RESULT_ROW = 1;
     private static final int SECOND_RESULT_ROW = 3;
     /**
@@ -130,7 +144,7 @@ class ManualTriggerActionApprovalTest {
         HtmlTableCell codeReviewCell = table.getCellAt(FIRST_RESULT_ROW, CODE_REVIEW_COLUMN);
         child = codeReviewCell.getFirstChild();
         assertThat(child, instanceOf(HtmlSpan.class));
-        assertEquals("2", child.getTextContent());
+        assertEquals("+2", child.getTextContent());
     }
 
     /**
@@ -156,6 +170,182 @@ class ManualTriggerActionApprovalTest {
         HtmlTableCell codeReviewCell = table.getCellAt(SECOND_RESULT_ROW, CODE_REVIEW_COLUMN);
         child = codeReviewCell.getFirstChild();
         assertThat(child, instanceOf(HtmlSpan.class));
-        assertEquals("2", child.getTextContent());
+        assertEquals("+2", child.getTextContent());
+    }
+
+    /**
+     * Tests the result table build form and trigger controls markup.
+     *
+     * @throws Exception if so.
+     */
+    @Test
+    void testSearchResultBuildFormMarkup() throws Exception {
+        JenkinsRule.WebClient client = j.createWebClient();
+        client.getOptions().setJavaScriptEnabled(false);
+        WebRequest request = new WebRequest(
+                new URL(j.getURL(), "gerrit_manual_trigger/gerritSearch"), HttpMethod.POST);
+        request.setRequestParameters(List.of(
+                new NameValuePair("queryString", "status:open"),
+                new NameValuePair("selectedServer", gerritServerName),
+                new NameValuePair("allPatchSets", "false")));
+        HtmlPage page = (HtmlPage)client.getPage(client.addCrumb(request));
+
+        HtmlForm buildForm = page.getFormByName("theBuild");
+        assertTrue(buildForm.getActionAttribute().endsWith("build"));
+        HtmlTable resultTable = page.getElementByName("searchResultTable");
+        assertEquals(COLUMN_COUNT, resultTable.getByXPath("./colgroup/col").size());
+        assertEquals(COLUMN_COUNT, resultTable.getByXPath("./thead/tr[1]/th").size());
+        assertFalse(resultTable.getAttribute("data-resize-label").isEmpty());
+        List<HtmlButton> rowButtons = buildForm.getByXPath(".//button[@name='selectedIds']");
+        List<HtmlInput> rowCheckboxes = buildForm.getByXPath(".//input[@name='selectedRow']");
+        assertFalse(rowButtons.isEmpty());
+        assertEquals(rowButtons.size(), rowCheckboxes.size());
+        for (int i = 0; i < rowButtons.size(); i++) {
+            HtmlButton rowButton = rowButtons.get(i);
+            assertEquals(rowCheckboxes.get(i).getValueAttribute(), rowButton.getValueAttribute());
+            assertTrue(rowButton.getAttribute("class").contains("gt-search__trigger"));
+            assertFalse(rowButton.getAttribute("title").isEmpty());
+            assertFalse(rowButton.getAttribute("aria-label").isEmpty());
+        }
+        HtmlButton bulkButton = (HtmlButton)page.getElementById("gt-trigger-selected");
+        assertNotNull(bulkButton);
+        assertEquals("submit", bulkButton.getType());
+        assertFalse(bulkButton.hasAttribute("name"));
+
+        HtmlButton detailsToggle = page.getFirstByXPath(
+                ".//button[contains(@class,'gt-search__details')]");
+        assertNotNull(detailsToggle);
+        assertEquals("button", detailsToggle.getTypeAttribute());
+        assertEquals("false", detailsToggle.getAttribute("aria-expanded"));
+        assertTrue(detailsToggle.getAttribute("aria-controls").startsWith("rowDetails"));
+        assertTrue(page.getByXPath("//a[contains(@class,'gt-search__details')]").isEmpty());
+        assertTrue(page.getByXPath("//tr[contains(@class,'gDetails')]//input[@type='hidden']").isEmpty());
+        assertNull(page.getElementById("selectedIds"));
+
+        DomElement selectAllLabel = page.getElementById("gt-select-all-label");
+        assertNotNull(selectAllLabel);
+        assertTrue(selectAllLabel.hasAttribute("hidden"));
+        DomElement clearButton = page.getElementById("gt-clear-selection");
+        assertNotNull(clearButton);
+        assertTrue(clearButton.hasAttribute("hidden"));
+        DomElement selectedCount = page.getElementById("gt-selected-count-label");
+        assertNotNull(selectedCount);
+        assertTrue(selectedCount.hasAttribute("hidden"));
+        assertNull(page.getElementById("side-panel"));
+        assertNull(page.getElementById("gt-side-panel-resizer"));
+        assertNotNull(page.getFirstByXPath("//div[contains(@class,'gt-manual-trigger')]"));
+        assertNotNull(page.getFirstByXPath("//h1[contains(@class,'gt-page-title')]"));
+        assertNull(page.getFirstByXPath("//div[contains(@class,'gt-top-area')]//h1"));
+        assertNotNull(page.getFirstByXPath(
+                "//div[contains(@class,'gt-top-area')]//form[@name='theSearch' and contains(@class,'gt-search-form')]"));
+        assertNotNull(page.getFirstByXPath(
+                "//div[contains(@class,'gt-search-row')]//input[@name='queryString']"));
+        assertNotNull(page.getFirstByXPath(
+                "//div[contains(@class,'gt-search-row')]//input[@name='allPatchSets']"));
+        assertNotNull(page.getFirstByXPath(
+                "//div[contains(@class,'gt-search-row')]//a[contains(@class,'gt-search-help')]"));
+        assertNotNull(page.getFirstByXPath("//p[contains(@class,'gt-server-static')]"));
+        assertNotNull(page.getFirstByXPath("//div[contains(@class,'gt-results-area')]//form[@name='theBuild']"));
+        DomElement monitor = page.getElementById("triggerMonitor");
+        assertNotNull(monitor);
+        assertTrue(monitor.getTextContent().contains("No triggered builds yet"));
+        assertTrue(monitor.getAttribute("class").contains("gt-trigger-monitor--empty"));
+        assertNull(page.getFirstByXPath(
+                "//table[@name='searchResultTable']/thead//th[normalize-space(.)='Trigger']"));
+    }
+
+    /**
+     * Tests that the trigger monitor appears in the top area above search without a side panel.
+     *
+     * @throws Exception if so.
+     */
+    @Test
+    void testTriggerMonitorAboveSearch() throws Exception {
+        JenkinsRule.WebClient client = j.createWebClient();
+        WebRequest search = new WebRequest(
+                new URL(j.getURL(), "gerrit_manual_trigger/gerritSearch"), HttpMethod.POST);
+        search.setRequestParameters(List.of(
+                new NameValuePair("queryString", "status:open"),
+                new NameValuePair("selectedServer", gerritServerName),
+                new NameValuePair("allPatchSets", "false")));
+        HtmlPage page = (HtmlPage)client.getPage(client.addCrumb(search));
+        assertNull(page.getElementById("side-panel"));
+        DomElement emptyMonitor = page.getElementById("triggerMonitor");
+        assertNotNull(emptyMonitor);
+        assertTrue(emptyMonitor.getTextContent().contains("No triggered builds yet"));
+        assertTrue(emptyMonitor.getAttribute("class").contains("gt-trigger-monitor--empty"));
+
+        HtmlButton rowButton = page.getFirstByXPath(
+                "//form[@name='theBuild']//button[@name='selectedIds']");
+        assertNotNull(rowButton);
+        WebRequest build = new WebRequest(
+                new URL(j.getURL(), "gerrit_manual_trigger/build"), HttpMethod.POST);
+        build.setRequestParameters(List.of(
+                new NameValuePair("selectedIds", rowButton.getValueAttribute())));
+        HtmlPage triggered = (HtmlPage)client.getPage(client.addCrumb(build));
+
+        assertNull(triggered.getElementById("side-panel"));
+        assertNull(triggered.getElementById("gt-side-panel-resizer"));
+        DomElement monitor = triggered.getElementById("triggerMonitor");
+        assertNotNull(monitor);
+        assertTrue(monitor.getTextContent().contains("No jobs triggered for this event"));
+        assertFalse(monitor.getAttribute("class").contains("gt-trigger-monitor--empty"));
+        assertNotNull(triggered.getFirstByXPath(
+                "//section[@id='triggerMonitor']//ul[contains(@class,'gt-trigger-monitor__events')]"));
+        assertTrue(triggered.getByXPath(
+                "//div[contains(@class,'gt-top-area')]//*[@id='triggerMonitor']"
+                        + "/following::form[@name='theSearch']").size() > 0);
+    }
+
+    /**
+     * Tests selection toolbar and details toggle behavior with JavaScript enabled.
+     *
+     * @throws Exception if so.
+     */
+    @Test
+    void testSelectionToolbarBehavior() throws Exception {
+        JenkinsRule.WebClient client = j.createWebClient();
+        HtmlPage page = client.goTo("gerrit_manual_trigger");
+        page = j.submit(page.getFormByName("theSearch"));
+
+        DomElement container = page.querySelector(".gt-manual-trigger");
+        assertTrue(container.getAttribute("class").contains("gt-top-area-ready"));
+        DomElement selectAllLabel = page.getElementById("gt-select-all-label");
+        assertFalse(selectAllLabel.hasAttribute("hidden"));
+        HtmlButton bulkButton = (HtmlButton)page.getElementById("gt-trigger-selected");
+        assertTrue(bulkButton.isDisabled());
+
+        HtmlInput checkbox = page.getFirstByXPath(".//input[@name='selectedRow']");
+        assertNotNull(checkbox);
+        HtmlInput selectAll = (HtmlInput)page.getElementById("gt-select-all");
+        selectAll.click();
+        assertTrue(checkbox.isChecked());
+        assertFalse(bulkButton.isDisabled());
+
+        HtmlButton clearButton = (HtmlButton)page.getElementById("gt-clear-selection");
+        clearButton.click();
+        assertFalse(checkbox.isChecked());
+        assertEquals("0", page.getElementById("gt-selected-count").getTextContent().trim());
+        assertTrue(bulkButton.isDisabled());
+
+        checkbox.click();
+        assertEquals("1", page.getElementById("gt-selected-count").getTextContent().trim());
+        assertFalse(bulkButton.isDisabled());
+
+        HtmlButton detailsButton = page.getFirstByXPath(
+                ".//button[contains(@class,'gt-search__details')]");
+        assertNotNull(detailsButton);
+        detailsButton.click();
+        assertEquals("true", detailsButton.getAttribute("aria-expanded"));
+        DomElement details = page.getElementById(detailsButton.getAttribute("aria-controls"));
+        assertNotNull(details);
+        assertFalse(details.getAttribute("class").contains("jenkins-hidden"));
+
+        List<DomElement> resizers = page.getByXPath(
+                "//table[@name='searchResultTable']/thead/tr[1]/th/span[contains(@class,'gt-col-resizer')]");
+        assertEquals(COLUMN_COUNT, resizers.size());
+        assertEquals("separator", resizers.get(0).getAttribute("role"));
+        assertEquals("vertical", resizers.get(0).getAttribute("aria-orientation"));
+        assertEquals("0", resizers.get(0).getAttribute("tabindex"));
     }
 }

@@ -38,6 +38,7 @@ import com.sonymobile.tools.gerrit.gerritevents.dto.attr.PatchSet;
 import com.sonymobile.tools.gerrit.gerritevents.dto.attr.Provider;
 import com.sonymobile.tools.gerrit.gerritevents.dto.events.PatchsetCreated;
 import hudson.Extension;
+import hudson.model.AutoCompletionCandidates;
 import hudson.model.ParameterValue;
 import hudson.model.RootAction;
 import hudson.security.Permission;
@@ -57,9 +58,11 @@ import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 
 /**
@@ -79,9 +82,14 @@ public class ManualTriggerAction implements RootAction {
     public static final int EXPECTED_NR_OF_PARTS_IN_A_GENERATED_ID = 3;
 
     private static final String SESSION_RESULT = "result";
+    private static final String SESSION_RESULT_SERVER = "result_server";
     private static final String SESSION_SEARCH_ERROR = "error_search";
     private static final String SESSION_BUILD_ERROR = "error_build";
+    private static final String SESSION_SERVER_ERROR = "error_server";
     private static final String SESSION_TRIGGER_MONITOR = "trigger_monitor";
+    private static final String SESSION_SELECTED_SERVER = "selectedServer";
+    private static final String SESSION_QUERY_STRING = "queryString";
+    private static final String SESSION_ALL_PATCH_SETS = "allPatchSets";
     private static final Logger logger = LoggerFactory.getLogger(ManualTriggerAction.class);
     /**
      * The char that separates the different id components in a search-result-row.
@@ -142,21 +150,6 @@ public class ManualTriggerAction implements RootAction {
     }
 
     /**
-     * Check whether a server is allowed to be queried and manually triggered.
-     *
-     * @param serverName the name of the server selected in the dropdown.
-     * @return true if server exists and manual trigger is enabled.
-     * @see com.sonyericsson.hudson.plugins.gerrit.trigger.config.IGerritHudsonTriggerConfig#isEnableManualTrigger()
-     */
-    private boolean isServerEnabled(String serverName) {
-        if (getServerConfig(serverName) != null) {
-            return getServerConfig(serverName).isEnableManualTrigger();
-        } else {
-            return false;
-        }
-    }
-
-    /**
      * Get the server config.
      *
      * @param serverName the name of the server.
@@ -213,6 +206,94 @@ public class ManualTriggerAction implements RootAction {
             return serverConfig.getGerritFrontEndUrl();
         }
         return null;
+    }
+
+    /**
+     * Returns the URL to the Gerrit search documentation for the selected server,
+     * falling back to the general Gerrit documentation when no front end URL is configured.
+     *
+     * @param serverName the name of the GerritServer or null.
+     * @return the documentation URL
+     */
+    @SuppressWarnings("unused")
+    //called from jelly
+    public String getSearchHelpUrl(String serverName) {
+        String frontEndUrl = getFrontEndUrl(serverName);
+        if (frontEndUrl == null || frontEndUrl.isEmpty()) {
+            return "https://gerrit-review.googlesource.com/Documentation/user-search.html";
+        }
+        return frontEndUrl + "Documentation/user-search.html";
+    }
+
+    /**
+     * Checks if a server exists and has manual trigger enabled without logging errors
+     * for unknown or disabled servers.
+     *
+     * @param serverName the name of the server.
+     * @return true if the server exists and has manual trigger enabled.
+     */
+    private boolean isServerEnabledQuiet(String serverName) {
+        if (serverName == null) {
+            return false;
+        }
+        GerritServer server = PluginImpl.getServer_(serverName);
+        if (server == null) {
+            return false;
+        }
+        IGerritHudsonTriggerConfig config = server.getConfig();
+        return config != null && config.isEnableManualTrigger();
+    }
+
+    /**
+     * Resolves the effective selected server for a session: the stored server if it is
+     * still enabled, otherwise the first enabled server.
+     *
+     * @param session the HTTP session, or null.
+     * @return the resolved server name, or null if no enabled server exists.
+     */
+    private String resolveSelectedServer(HttpSession session) {
+        if (session != null) {
+            Object sessionServer = session.getAttribute(SESSION_SELECTED_SERVER);
+            if (sessionServer instanceof String name && isServerEnabledQuiet(name)) {
+                return name;
+            }
+        }
+        ArrayList<String> enabledServers = getEnabledServers();
+        if (!enabledServers.isEmpty()) {
+            return enabledServers.get(0);
+        }
+        return null;
+    }
+
+    /**
+     * Returns the effective Gerrit server for the current page.
+     * Used by index.jelly and help-Search.jelly.
+     *
+     * @param request the current request, or null.
+     * @return the resolved server name, or null if no enabled server exists.
+     */
+    @SuppressWarnings("unused")
+    //called from jelly
+    public String getSelectedServer(StaplerRequest2 request) {
+        HttpSession session = request == null ? null : request.getSession(false);
+        return resolveSelectedServer(session);
+    }
+
+    /**
+     * Resolves the Gerrit server to use for query auto-completion.
+     * Uses the explicitly requested server when enabled, otherwise falls back to the
+     * session's selected server and finally the first enabled server.
+     *
+     * @param selectedServer the server requested by the client, or null.
+     * @param request the current request, or null.
+     * @return the resolved server name, or null if none is available.
+     */
+    private String resolveAutoCompleteServer(String selectedServer, StaplerRequest2 request) {
+        if (selectedServer != null && !selectedServer.isEmpty()) {
+            return isServerEnabledQuiet(selectedServer) ? selectedServer : null;
+        }
+        HttpSession session = request == null ? null : request.getSession(false);
+        return resolveSelectedServer(session);
     }
 
 
@@ -335,63 +416,159 @@ public class ManualTriggerAction implements RootAction {
         @QueryParameter("selectedServer") final String selectedServer,
         @QueryParameter("allPatchSets") final boolean allPatchSets, StaplerRequest2 request,
                                StaplerResponse2 response) throws IOException {
-        HttpSession session = request.getSession();
-        // Create session if nothing.
-        if (session == null) {
-            session = request.getSession(true);
-        }
-        session.setAttribute("allPatchSets", allPatchSets);
-        session.setAttribute("selectedServer", selectedServer);
-        if (!isServerEnabled(selectedServer)) {
+        Jenkins.get().checkPermission(PluginImpl.MANUAL_TRIGGER);
+        HttpSession session = request.getSession(true);
+        String serverName = resolveSearchServer(selectedServer, session);
+        if (serverName == null) {
+            if (selectedServer != null && !selectedServer.isEmpty()) {
+                session.setAttribute(SESSION_SERVER_ERROR, Messages.ErrorServerNotEnabled());
+            }
             response.sendRedirect2(".");
             return;
         }
-        Jenkins jenkins = Jenkins.get();
-        jenkins.checkPermission(PluginImpl.MANUAL_TRIGGER);
-        IGerritHudsonTriggerConfig config = getServerConfig(selectedServer);
+        clearSessionData(session);
+        session.setAttribute(SESSION_SELECTED_SERVER, serverName);
+        session.setAttribute(SESSION_QUERY_STRING, queryString);
+        session.setAttribute(SESSION_ALL_PATCH_SETS, allPatchSets);
+        runSearch(serverName, queryString, allPatchSets, session);
+        response.sendRedirect2(".");
+    }
 
-        if (config != null) {
-            GerritServer server = PluginImpl.getServer_(selectedServer);
-            GerritQueryHandler handler = null;
-            if (server != null) {
-                handler = server.getQueryHandler();
-            } else {
-                handler = new GerritQueryHandler(config);
-            }
-            clearSessionData(session);
-            session.setAttribute("queryString", queryString);
+    /**
+     * Resolves the Gerrit server for a search request.
+     * Uses the explicitly requested server when enabled, otherwise falls back to the
+     * session's selected server (or first enabled server).
+     *
+     * @param requestedServer the server requested by the form, or null.
+     * @param session the HTTP session.
+     * @return the resolved server name, or null if the requested server is invalid or none is enabled.
+     */
+    private String resolveSearchServer(String requestedServer, HttpSession session) {
+        if (requestedServer != null && !requestedServer.isEmpty()) {
+            return isServerEnabledQuiet(requestedServer) ? requestedServer : null;
+        }
+        return resolveSelectedServer(session);
+    }
 
-            try {
-                List<JSONObject> json = handler.queryJava(queryString, allPatchSets, true, false, true);
-                if (!allPatchSets) {
-                    for (JSONObject j : json) {
-                        if (j.containsKey("id")) {
-                            JSONArray jsonArray = new JSONArray();
-                            jsonArray.add(j.getJSONObject("currentPatchSet"));
-                            j.put("patchSets", jsonArray);
-                        }
+    /**
+     * Runs a Gerrit query and stores the result or search error in the session.
+     * The caller must have prepared the target server and cleared stale state.
+     *
+     * @param serverName the Gerrit server to query.
+     * @param queryString the query to send to Gerrit.
+     * @param allPatchSets if the result includes all patch-sets in a change.
+     * @param session the HTTP session.
+     */
+    private void runSearch(String serverName, String queryString, boolean allPatchSets, HttpSession session) {
+        IGerritHudsonTriggerConfig config = getServerConfig(serverName);
+        if (config == null) {
+            logger.error("Could not find config for the server {}", serverName);
+            session.setAttribute(SESSION_SEARCH_ERROR, Messages.ErrorServerNotEnabled());
+            return;
+        }
+        GerritServer server = PluginImpl.getServer_(serverName);
+        GerritQueryHandler handler = server != null ? server.getDetailedQueryHandler() : null;
+        if (handler == null) {
+            handler = new GerritQueryHandler(config);
+        }
+        try {
+            List<JSONObject> json = handler.queryJava(queryString, allPatchSets, true, false, true);
+            if (!allPatchSets) {
+                for (JSONObject j : json) {
+                    if (j.containsKey("id")) {
+                        JSONArray jsonArray = new JSONArray();
+                        jsonArray.add(j.getJSONObject("currentPatchSet"));
+                        j.put("patchSets", jsonArray);
                     }
                 }
-                session.setAttribute(SESSION_RESULT, json);
-                //TODO Implement some smart default selection.
-                //That can notice that a specific revision is searched or that there is only one result etc.
-            } catch (GerritQueryException gqe) {
-                logger.debug("Bad query {}", gqe);
-                session.setAttribute(SESSION_SEARCH_ERROR, gqe);
-            } catch (Exception ex) {
-                logger.warn("Could not query Gerrit for [" + queryString + "]", ex);
-                session.setAttribute(SESSION_SEARCH_ERROR, ex);
             }
-            response.sendRedirect2(".");
-        } else {
-            logger.error("Could not find config for the server {}", selectedServer);
+            session.setAttribute(SESSION_RESULT, json);
+            session.setAttribute(SESSION_RESULT_SERVER, serverName);
+            //TODO Implement some smart default selection.
+            //That can notice that a specific revision is searched or that there is only one result etc.
+        } catch (GerritQueryException gqe) {
+            logger.debug("Bad query {}", gqe);
+            session.setAttribute(SESSION_SEARCH_ERROR, gqe);
+        } catch (Exception ex) {
+            logger.warn("Could not query Gerrit for [" + queryString + "]", ex);
+            session.setAttribute(SESSION_SEARCH_ERROR, ex);
         }
+    }
+
+    /**
+     * Switches the selected Gerrit server for this session.
+     * Switching to another enabled server clears stale search state and, when a query was
+     * previously submitted, re-runs it against the newly selected server.
+     * Invalid or disabled servers leave the session unchanged and record a server error.
+     *
+     * @param selectedServer the server selected in the switch form.
+     * @param request the request.
+     * @param response the response.
+     * @throws IOException if the redirect fails.
+     */
+    @SuppressWarnings("unused")
+    //Called from jelly
+    @POST
+    public void doSelectServer(@QueryParameter("selectedServer") final String selectedServer,
+                               StaplerRequest2 request, StaplerResponse2 response) throws IOException {
+        Jenkins.get().checkPermission(PluginImpl.MANUAL_TRIGGER);
+        HttpSession session = request.getSession(true);
+        if (!isServerEnabledQuiet(selectedServer)) {
+            session.setAttribute(SESSION_SERVER_ERROR, Messages.ErrorServerNotEnabled());
+            response.sendRedirect2(".");
+            return;
+        }
+        String currentServer = resolveSelectedServer(session);
+        if (selectedServer.equals(currentServer)) {
+            session.setAttribute(SESSION_SELECTED_SERVER, selectedServer);
+            session.removeAttribute(SESSION_SERVER_ERROR);
+            response.sendRedirect2(".");
+            return;
+        }
+        Object storedQuery = session.getAttribute(SESSION_QUERY_STRING);
+        boolean allPatchSets = Boolean.TRUE.equals(session.getAttribute(SESSION_ALL_PATCH_SETS));
+        clearSessionData(session);
+        session.setAttribute(SESSION_SELECTED_SERVER, selectedServer);
+        if (storedQuery instanceof String queryString) {
+            session.setAttribute(SESSION_QUERY_STRING, queryString);
+            session.setAttribute(SESSION_ALL_PATCH_SETS, allPatchSets);
+            runSearch(selectedServer, queryString, allPatchSets, session);
+        }
+        response.sendRedirect2(".");
+    }
+
+    /**
+     * Returns auto-completion suggestions for the Gerrit search query field.
+     *
+     * @param value the current content of the query field.
+     * @param selectedServer the Gerrit server selected in the form, or null.
+     * @param request the request, used to fall back to the session's selected server.
+     * @return the auto-completion candidates.
+     */
+    @POST
+    public AutoCompletionCandidates doAutoCompleteQuery(
+            @QueryParameter("value") final String value,
+            @QueryParameter("selectedServer") final String selectedServer,
+            StaplerRequest2 request) {
+        Jenkins.get().checkPermission(PluginImpl.MANUAL_TRIGGER);
+        AutoCompletionCandidates candidates = new AutoCompletionCandidates();
+        String serverName = resolveAutoCompleteServer(selectedServer, request);
+        if (serverName == null) {
+            return candidates;
+        }
+        GerritServer server = PluginImpl.getServer_(serverName);
+        List<String> projects = server == null ? null : server.getGerritProjects();
+        for (String suggestion : GerritQuerySuggester.suggest(value, projects)) {
+            candidates.add(suggestion);
+        }
+        return candidates;
     }
 
     /**
      * Builds the selected patch-set(s).
      *
-     * @param selectedIds the selected rows in the form's search-result separated by "[]".
+     * @param selectedIds the selected rows in the form's search-result separated by "[]",
+     *                    or a single row id from a per-row trigger button.
      * @param request     the request.
      * @param response    the response.
      * @throws IOException if the query fails.
@@ -401,34 +578,39 @@ public class ManualTriggerAction implements RootAction {
     @POST
     public void doBuild(@QueryParameter("selectedIds") String selectedIds, StaplerRequest2 request,
                         StaplerResponse2 response) throws IOException {
-        HttpSession session = request.getSession();
+        Jenkins.get().checkPermission(PluginImpl.MANUAL_TRIGGER);
+        HttpSession session = request.getSession(false);
         if (session == null) {
-            logger.debug("Session alreay closed.");
+            logger.debug("Session already closed.");
             session = request.getSession(true);
             session.setAttribute(SESSION_BUILD_ERROR, Messages.ErrorSessionAlreadyClosed());
             response.sendRedirect2(".");
             return;
         }
 
-        String selectedServer = (String)session.getAttribute("selectedServer");
-        if (!isServerEnabled(selectedServer)) {
+        String selectedServer = resolveSelectedServer(session);
+        if (selectedServer == null) {
             response.sendRedirect2(".");
             return;
         }
-        Jenkins.get().checkPermission(PluginImpl.MANUAL_TRIGGER);
+        @SuppressWarnings("unchecked")
+        List<JSONObject> result = (List<JSONObject>)session.getAttribute(SESSION_RESULT);
+        Object resultServer = session.getAttribute(SESSION_RESULT_SERVER);
+        if (result == null || !selectedServer.equals(resultServer)) {
+            logger.debug("Search results are outdated for server {}", selectedServer);
+            session.setAttribute(SESSION_BUILD_ERROR, Messages.ErrorSearchResultsOutdated());
+            response.sendRedirect2(".");
+            return;
+        }
 
         session.removeAttribute(SESSION_BUILD_ERROR);
-        String[] selectedRows = null;
-        if (selectedIds != null && !selectedIds.isEmpty()) {
-            selectedRows = selectedIds.split("\\[\\]");
-        }
-        if (selectedRows == null || selectedRows.length == 0) {
+        String[] selectedRows = resolveSelectedRows(selectedIds, request);
+        if (selectedRows.length == 0) {
             logger.debug("No builds selected.");
             session.setAttribute(SESSION_BUILD_ERROR, Messages.ErrorSelectSomethingToBuild());
             response.sendRedirect2(".");
         } else {
             logger.debug("Something to build.");
-            List<JSONObject> result = (List<JSONObject>)session.getAttribute(SESSION_RESULT);
             TriggerMonitor monitor = new TriggerMonitor();
             logger.trace("Putting monitor into session.");
             session.setAttribute(SESSION_TRIGGER_MONITOR, monitor);
@@ -453,6 +635,47 @@ public class ManualTriggerAction implements RootAction {
     }
 
     /**
+     * Resolves selected result rows from the request.
+     * A non-empty selectedIds parameter (per-row button or legacy delimited list) takes precedence
+     * over the selectedRow checkbox values submitted by the bulk form.
+     *
+     * @param selectedIds the selectedIds parameter, or null.
+     * @param request the request.
+     * @return the unique, non-empty row ids.
+     */
+    private static String[] resolveSelectedRows(String selectedIds, StaplerRequest2 request) {
+        Set<String> rows = new LinkedHashSet<>();
+        if (selectedIds != null && !selectedIds.trim().isEmpty()) {
+            for (String rowId : selectedIds.split("\\[\\]")) {
+                addRowId(rows, rowId);
+            }
+        } else {
+            String[] checkedRows = request.getParameterValues("selectedRow");
+            if (checkedRows != null) {
+                for (String rowId : checkedRows) {
+                    addRowId(rows, rowId);
+                }
+            }
+        }
+        return rows.toArray(new String[0]);
+    }
+
+    /**
+     * Adds a non-blank row id to the selection set.
+     *
+     * @param rows the selected row ids.
+     * @param rowId the row id to add.
+     */
+    private static void addRowId(Set<String> rows, String rowId) {
+        if (rowId != null) {
+            String trimmed = rowId.trim();
+            if (!trimmed.isEmpty()) {
+                rows.add(trimmed);
+            }
+        }
+    }
+
+    /**
      * Clears the HTTP session from search and manual-trigger related data.
      *
      * @param session the HTTP session.
@@ -460,7 +683,9 @@ public class ManualTriggerAction implements RootAction {
     private void clearSessionData(HttpSession session) {
         session.removeAttribute(SESSION_SEARCH_ERROR);
         session.removeAttribute(SESSION_BUILD_ERROR);
+        session.removeAttribute(SESSION_SERVER_ERROR);
         session.removeAttribute(SESSION_RESULT);
+        session.removeAttribute(SESSION_RESULT_SERVER);
         session.removeAttribute(SESSION_TRIGGER_MONITOR);
     }
 
