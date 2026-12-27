@@ -264,14 +264,15 @@ public class GerritServer implements Describable<GerritServer>, Action {
 
     /**
      * Gets the global query handler of this server.
+     * Servers using HTTPS polling have no SSH connection, so they query over REST.
+     * Servers using SSH events keep using the SSH query handler even when the REST
+     * API is enabled for review or notification commands.
      *
      * @return the query handler.
      */
     public GerritQueryHandler getQueryHandler() {
         if (gerritQueryHnadler == null) {
-            // Prefer REST when the REST API is configured, and keep using it when HTTPS
-            // polling is enabled since that mode requires HTTP credentials anyway.
-            if (config.isUseRestApi() || config.isUseHttpsPoller()) {
+            if (config.isUseHttpsPoller()) {
                 gerritQueryHnadler = new GerritRestQueryHandler(config);
             } else {
                 gerritQueryHnadler = new GerritQueryHandler(config);
