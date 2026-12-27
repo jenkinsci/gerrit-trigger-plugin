@@ -163,7 +163,6 @@ public class GerritServer implements Describable<GerritServer>, Action {
     private transient GerritConnectionListener gerritConnectionListener;
     private transient GerritMissedEventsPlaybackManager missedEventsPlaybackManager;
     private transient GerritQueryHandler gerritQueryHnadler;
-    private transient GerritQueryHandler gerritDetailedQueryHandler;
 
     @Override
     public DescriptorImpl getDescriptor() {
@@ -259,7 +258,6 @@ public class GerritServer implements Describable<GerritServer>, Action {
         checkPermission();
         this.config = config;
         gerritQueryHnadler = null;
-        gerritDetailedQueryHandler = null;
     }
 
     /**
@@ -279,23 +277,6 @@ public class GerritServer implements Describable<GerritServer>, Action {
             }
         }
         return gerritQueryHnadler;
-    }
-
-    /**
-     * Gets a query handler that enriches REST query results with detailed label approvals.
-     * Falls back to the normal query handler for SSH.
-     *
-     * @return the query handler.
-     */
-    public GerritQueryHandler getDetailedQueryHandler() {
-        GerritQueryHandler handler = getQueryHandler();
-        if (handler instanceof GerritRestQueryHandler) {
-            if (gerritDetailedQueryHandler == null) {
-                gerritDetailedQueryHandler = new DetailedGerritRestQueryHandler(config);
-            }
-            return gerritDetailedQueryHandler;
-        }
-        return handler;
     }
 
     /**

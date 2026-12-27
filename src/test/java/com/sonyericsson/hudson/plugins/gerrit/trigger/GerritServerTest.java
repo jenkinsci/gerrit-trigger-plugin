@@ -42,7 +42,6 @@ import java.util.LinkedList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -203,12 +202,11 @@ public class GerritServerTest {
         GerritQueryHandler handler = gerritServerOne.getQueryHandler();
         assertTrue(handler instanceof GerritQueryHandler);
         assertFalse(handler instanceof GerritRestQueryHandler);
-        assertSame(handler, gerritServerOne.getDetailedQueryHandler());
     }
 
     /**
      * Tests that {@link GerritServer#getQueryHandler()} uses the REST handler when HTTPS polling is enabled,
-     * and that manual trigger searches use the detailed approval handler.
+     * even if the REST API is not used for reviews.
      */
     @Test
     void testGetQueryHandlerUsesRestWhenHttpsPollerEnabled() {
@@ -218,7 +216,6 @@ public class GerritServerTest {
         gerritServerOne.setConfig(config);
 
         assertTrue(gerritServerOne.getQueryHandler() instanceof GerritRestQueryHandler);
-        assertTrue(gerritServerOne.getDetailedQueryHandler() instanceof DetailedGerritRestQueryHandler);
     }
 
     /**

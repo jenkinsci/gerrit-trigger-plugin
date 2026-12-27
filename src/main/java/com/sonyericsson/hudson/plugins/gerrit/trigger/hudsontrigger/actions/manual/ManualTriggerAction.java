@@ -474,7 +474,7 @@ public class ManualTriggerAction implements RootAction {
             session.setAttribute(SESSION_SEARCH_ERROR, Messages.ErrorServerNotEnabled());
             return;
         }
-        GerritQueryHandler handler = server.getDetailedQueryHandler();
+        GerritQueryHandler handler = server.getQueryHandler();
         if (handler == null) {
             logger.error("Could not get query handler for the server {}", serverName);
             session.setAttribute(SESSION_SEARCH_ERROR, Messages.ErrorServerNotEnabled());

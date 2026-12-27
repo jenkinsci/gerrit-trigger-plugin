@@ -275,7 +275,7 @@ class ManualTriggerActionServerSwitchTest {
         assertNull(attributes.get("error_build"));
         assertNull(attributes.get("error_server"));
         assertNull(attributes.get("queryString"));
-        verify(serverB, never()).getDetailedQueryHandler();
+        verify(serverB, never()).getQueryHandler();
         verify(response).sendRedirect2(".");
     }
 
@@ -290,7 +290,7 @@ class ManualTriggerActionServerSwitchTest {
         List<JSONObject> newResult = singleResult();
         when(handlerB.queryJava(eq("status:open project:axelera/bsp"), eq(true), eq(true), eq(false), eq(true)))
                 .thenReturn(newResult);
-        when(serverB.getDetailedQueryHandler()).thenReturn(handlerB);
+        when(serverB.getQueryHandler()).thenReturn(handlerB);
         Map<String, Object> attributes = new HashMap<>();
         attributes.put("selectedServer", "serverA");
         attributes.put("queryString", "status:open project:axelera/bsp");
@@ -330,7 +330,7 @@ class ManualTriggerActionServerSwitchTest {
         GerritQueryHandler handlerB = mock(GerritQueryHandler.class);
         when(handlerB.queryJava(eq("status:open"), eq(false), eq(true), eq(false), eq(true)))
                 .thenThrow(new RuntimeException("query failed"));
-        when(serverB.getDetailedQueryHandler()).thenReturn(handlerB);
+        when(serverB.getQueryHandler()).thenReturn(handlerB);
         Map<String, Object> attributes = new HashMap<>();
         attributes.put("selectedServer", "serverA");
         attributes.put("queryString", "status:open");
@@ -386,7 +386,7 @@ class ManualTriggerActionServerSwitchTest {
         assertEquals("serverA", attributes.get("result_server"));
         assertSame(monitor, attributes.get("trigger_monitor"));
         assertNull(attributes.get("error_server"));
-        verify(serverA, never()).getDetailedQueryHandler();
+        verify(serverA, never()).getQueryHandler();
         verify(response).sendRedirect2(".");
     }
 
@@ -463,7 +463,7 @@ class ManualTriggerActionServerSwitchTest {
         List<JSONObject> expected = singleResult();
         when(handler.queryJava(eq("status:op"), eq(false), eq(true), eq(false), eq(true)))
                 .thenReturn(expected);
-        when(serverA.getDetailedQueryHandler()).thenReturn(handler);
+        when(serverA.getQueryHandler()).thenReturn(handler);
         Map<String, Object> attributes = new HashMap<>();
         attributes.put("selectedServer", "serverA");
         HttpSession session = mockSession(attributes);
@@ -493,7 +493,7 @@ class ManualTriggerActionServerSwitchTest {
     @Test
     void testDoGerritSearchStoresErrorWhenHandlerMissing() throws Exception {
         GerritServer serverA = mockServer("serverA", true);
-        when(serverA.getDetailedQueryHandler()).thenReturn(null);
+        when(serverA.getQueryHandler()).thenReturn(null);
         Map<String, Object> attributes = new HashMap<>();
         attributes.put("selectedServer", "serverA");
         HttpSession session = mockSession(attributes);
