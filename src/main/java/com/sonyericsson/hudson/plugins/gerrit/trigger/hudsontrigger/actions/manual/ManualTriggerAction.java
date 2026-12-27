@@ -218,6 +218,7 @@ public class ManualTriggerAction implements RootAction {
     @SuppressWarnings("unused")
     //called from jelly
     public String getSearchHelpUrl(String serverName) {
+        Jenkins.get().checkPermission(PluginImpl.MANUAL_TRIGGER);
         String frontEndUrl = getFrontEndUrl(serverName);
         if (frontEndUrl == null || frontEndUrl.isEmpty()) {
             return "https://gerrit-review.googlesource.com/Documentation/user-search.html";
@@ -274,7 +275,9 @@ public class ManualTriggerAction implements RootAction {
      */
     @SuppressWarnings("unused")
     //called from jelly
+    @POST
     public String getSelectedServer(StaplerRequest2 request) {
+        Jenkins.get().checkPermission(PluginImpl.MANUAL_TRIGGER);
         HttpSession session = request == null ? null : request.getSession(false);
         return resolveSelectedServer(session);
     }
@@ -460,16 +463,17 @@ public class ManualTriggerAction implements RootAction {
      * @param session the HTTP session.
      */
     private void runSearch(String serverName, String queryString, boolean allPatchSets, HttpSession session) {
-        IGerritHudsonTriggerConfig config = getServerConfig(serverName);
-        if (config == null) {
+        GerritServer server = PluginImpl.getServer_(serverName);
+        if (server == null || server.getConfig() == null) {
             logger.error("Could not find config for the server {}", serverName);
             session.setAttribute(SESSION_SEARCH_ERROR, Messages.ErrorServerNotEnabled());
             return;
         }
-        GerritServer server = PluginImpl.getServer_(serverName);
-        GerritQueryHandler handler = server != null ? server.getDetailedQueryHandler() : null;
+        GerritQueryHandler handler = server.getDetailedQueryHandler();
         if (handler == null) {
-            handler = new GerritQueryHandler(config);
+            logger.error("Could not get query handler for the server {}", serverName);
+            session.setAttribute(SESSION_SEARCH_ERROR, Messages.ErrorServerNotEnabled());
+            return;
         }
         try {
             List<JSONObject> json = handler.queryJava(queryString, allPatchSets, true, false, true);

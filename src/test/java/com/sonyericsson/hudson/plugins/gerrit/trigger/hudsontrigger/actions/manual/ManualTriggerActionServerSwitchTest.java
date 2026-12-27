@@ -473,6 +473,31 @@ class ManualTriggerActionServerSwitchTest {
     }
 
     /**
+     * Tests that a missing query handler records a search error instead of throwing.
+     *
+     * @throws Exception if so.
+     */
+    @Test
+    void testDoGerritSearchStoresErrorWhenHandlerMissing() throws Exception {
+        GerritServer serverA = mockServer("serverA", true);
+        when(serverA.getDetailedQueryHandler()).thenReturn(null);
+        Map<String, Object> attributes = new HashMap<>();
+        attributes.put("selectedServer", "serverA");
+        HttpSession session = mockSession(attributes);
+        StaplerRequest2 request = mockRequest(session);
+        StaplerResponse2 response = mock(StaplerResponse2.class);
+        try (MockedStatic<PluginImpl> plugin = mockStatic(PluginImpl.class)) {
+            plugin.when(() -> PluginImpl.getServer_("serverA")).thenReturn(serverA);
+
+            new ManualTriggerAction().doGerritSearch("status:open", null, false, request, response);
+        }
+
+        assertEquals(Messages.ErrorServerNotEnabled(), attributes.get("error_search"));
+        assertNull(attributes.get("result"));
+        verify(response).sendRedirect2(".");
+    }
+
+    /**
      * Tests that build rejects results that belong to a different server.
      */
     @Test

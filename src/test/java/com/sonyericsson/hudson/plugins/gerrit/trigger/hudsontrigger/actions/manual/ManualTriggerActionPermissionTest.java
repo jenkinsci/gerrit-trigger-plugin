@@ -40,6 +40,9 @@ import hudson.model.Item;
 import hudson.model.Run;
 import hudson.model.View;
 import hudson.scm.SCM;
+import hudson.security.ACL;
+import hudson.security.ACLContext;
+import jenkins.model.Jenkins;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -47,6 +50,7 @@ import org.jvnet.hudson.test.Actions;
 import org.jvnet.hudson.test.JenkinsRule;
 import org.jvnet.hudson.test.MockAuthorizationStrategy;
 import org.jvnet.hudson.test.junit.jupiter.WithJenkins;
+import org.springframework.security.access.AccessDeniedException;
 
 import java.net.URL;
 import java.util.List;
@@ -341,6 +345,19 @@ class ManualTriggerActionPermissionTest {
         FailingHttpStatusCodeException e = assertThrows(FailingHttpStatusCodeException.class,
                 () -> wc.getPage(wc.addCrumb(request)));
         assertEquals(HTTP_FORBIDDEN, e.getStatusCode());
+    }
+
+    /**
+     * Tests that the selected-server and search-help helpers deny access without the manual trigger permission.
+     */
+    @Test
+    void testSelectedServerHelpersNotPermitted() {
+        PluginImpl.getInstance().addServer(new GerritServer("testServer"));
+        ManualTriggerAction action = getManualTriggerAction();
+        try (ACLContext ignored = ACL.as2(Jenkins.ANONYMOUS2)) {
+            assertThrows(AccessDeniedException.class, () -> action.getSelectedServer(null));
+            assertThrows(AccessDeniedException.class, () -> action.getSearchHelpUrl("testServer"));
+        }
     }
 
     /**
