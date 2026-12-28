@@ -39,6 +39,9 @@ import org.htmlunit.util.NameValuePair;
 import com.sonyericsson.hudson.plugins.gerrit.trigger.GerritServer;
 import com.sonyericsson.hudson.plugins.gerrit.trigger.PluginImpl;
 import com.sonyericsson.hudson.plugins.gerrit.trigger.config.Config;
+import com.sonyericsson.hudson.plugins.gerrit.trigger.hudsontrigger.data.Branch;
+import com.sonyericsson.hudson.plugins.gerrit.trigger.hudsontrigger.data.CompareType;
+import com.sonyericsson.hudson.plugins.gerrit.trigger.mock.TestUtils;
 import com.sonymobile.tools.gerrit.gerritevents.mock.SshdServerMock;
 import org.apache.sshd.server.SshServer;
 import org.junit.jupiter.api.AfterEach;
@@ -71,6 +74,7 @@ class ManualTriggerActionApprovalTest {
     private static final int COLUMN_COUNT = 12;
     private static final int FIRST_RESULT_ROW = 1;
     private static final int SECOND_RESULT_ROW = 3;
+    private static final int EXPECTED_RESULT_ROWS = 3;
     /**
      * An instance of Jenkins Rule.
      */
@@ -122,6 +126,19 @@ class ManualTriggerActionApprovalTest {
     void tearDown() throws Exception {
         server.stopServer(sshd);
         sshd = null;
+    }
+
+    /**
+     * Creates a Jenkins job with a GerritTrigger listening for the first mock project.
+     *
+     * @throws Exception if so.
+     */
+    private void createMatchingJob() throws Exception {
+        new TestUtils.JobBuilder(j)
+                .name("matching-job")
+                .serverName(gerritServerName)
+                .project(CompareType.PLAIN, "project", new Branch(CompareType.PLAIN, "branch"))
+                .build();
     }
 
     /**
@@ -181,6 +198,7 @@ class ManualTriggerActionApprovalTest {
      */
     @Test
     void testSearchResultBuildFormMarkup() throws Exception {
+        createMatchingJob();
         JenkinsRule.WebClient client = j.createWebClient();
         client.getOptions().setJavaScriptEnabled(false);
         WebRequest request = new WebRequest(
@@ -272,6 +290,7 @@ class ManualTriggerActionApprovalTest {
      */
     @Test
     void testTriggerMonitorAboveSearch() throws Exception {
+        createMatchingJob();
         JenkinsRule.WebClient client = j.createWebClient();
         WebRequest search = new WebRequest(
                 new URL(j.getURL(), "gerrit_manual_trigger/gerritSearch"), HttpMethod.POST);
@@ -299,7 +318,6 @@ class ManualTriggerActionApprovalTest {
         assertNull(triggered.getElementById("gt-side-panel-resizer"));
         DomElement monitor = triggered.getElementById("triggerMonitor");
         assertNotNull(monitor);
-        assertTrue(monitor.getTextContent().contains("No jobs triggered for this event"));
         assertFalse(monitor.getAttribute("class").contains("gt-trigger-monitor--empty"));
         assertNotNull(triggered.getFirstByXPath(
                 "//section[@id='triggerMonitor']//ul[contains(@class,'gt-trigger-monitor__events')]"));
@@ -309,12 +327,53 @@ class ManualTriggerActionApprovalTest {
     }
 
     /**
+     * Tests that rows without a matching GerritTrigger listener hide trigger and selection controls.
+     *
+     * @throws Exception if so.
+     */
+    @Test
+    void testRowsWithoutListenerHideTriggerAndSelectionControls() throws Exception {
+        createMatchingJob();
+        JenkinsRule.WebClient client = j.createWebClient();
+        client.getOptions().setJavaScriptEnabled(false);
+        WebRequest request = new WebRequest(
+                new URL(j.getURL(), "gerrit_manual_trigger/gerritSearch"), HttpMethod.POST);
+        request.setRequestParameters(List.of(
+                new NameValuePair("queryString", "status:open"),
+                new NameValuePair("selectedServer", gerritServerName),
+                new NameValuePair("allPatchSets", "false")));
+        HtmlPage page = (HtmlPage)client.getPage(client.addCrumb(request));
+
+        List<DomElement> rows = page.getByXPath(
+                "//table[@name='searchResultTable']/tbody/tr[not(contains(@class,'gDetails'))]");
+        assertEquals(EXPECTED_RESULT_ROWS, rows.size());
+        for (DomElement row : rows) {
+            List<DomElement> triggers = row.getByXPath(".//button[@name='selectedIds']");
+            List<DomElement> checkboxes = row.getByXPath(".//input[@name='selectedRow']");
+            List<DomElement> noTrigger = row.getByXPath(
+                    ".//span[contains(@class,'gt-search__no-trigger')]");
+            if ("project".equals(row.getAttribute("data-project"))) {
+                assertEquals(1, triggers.size());
+                assertEquals(1, checkboxes.size());
+                assertTrue(noTrigger.isEmpty());
+            } else {
+                assertTrue(triggers.isEmpty());
+                assertTrue(checkboxes.isEmpty());
+                assertEquals(1, noTrigger.size());
+                assertFalse(noTrigger.get(0).getAttribute("title").isEmpty());
+                assertTrue(noTrigger.get(0).asXml().contains("icon-sm"));
+            }
+        }
+    }
+
+    /**
      * Tests selection toolbar and details toggle behavior with JavaScript enabled.
      *
      * @throws Exception if so.
      */
     @Test
     void testSelectionToolbarBehavior() throws Exception {
+        createMatchingJob();
         JenkinsRule.WebClient client = j.createWebClient();
         HtmlPage page = client.goTo("gerrit_manual_trigger");
         page = j.submit(page.getFormByName("theSearch"));
@@ -367,6 +426,7 @@ class ManualTriggerActionApprovalTest {
      */
     @Test
     void testProjectColumnSorting() throws Exception {
+        createMatchingJob();
         JenkinsRule.WebClient client = j.createWebClient();
         HtmlPage page = client.goTo("gerrit_manual_trigger");
         page = j.submit(page.getFormByName("theSearch"));

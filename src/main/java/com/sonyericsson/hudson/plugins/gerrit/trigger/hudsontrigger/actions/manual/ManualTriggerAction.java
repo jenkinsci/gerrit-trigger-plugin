@@ -28,9 +28,13 @@ import com.sonyericsson.hudson.plugins.gerrit.trigger.Messages;
 import com.sonyericsson.hudson.plugins.gerrit.trigger.PluginImpl;
 import com.sonyericsson.hudson.plugins.gerrit.trigger.config.IGerritHudsonTriggerConfig;
 import com.sonyericsson.hudson.plugins.gerrit.trigger.events.ManualPatchsetCreated;
+import com.sonyericsson.hudson.plugins.gerrit.trigger.hudsontrigger.EventListener;
+import com.sonyericsson.hudson.plugins.gerrit.trigger.hudsontrigger.GerritTrigger;
 import com.sonyericsson.hudson.plugins.gerrit.trigger.hudsontrigger.GerritTriggerParameters;
 import com.sonyericsson.hudson.plugins.gerrit.trigger.utils.StringUtil;
 import com.sonymobile.tools.gerrit.gerritevents.GerritDefaultValues;
+import com.sonymobile.tools.gerrit.gerritevents.GerritEventListener;
+import com.sonymobile.tools.gerrit.gerritevents.GerritHandler;
 import com.sonymobile.tools.gerrit.gerritevents.GerritQueryException;
 import com.sonymobile.tools.gerrit.gerritevents.GerritQueryHandler;
 import com.sonymobile.tools.gerrit.gerritevents.dto.attr.Change;
@@ -39,6 +43,7 @@ import com.sonymobile.tools.gerrit.gerritevents.dto.attr.Provider;
 import com.sonymobile.tools.gerrit.gerritevents.dto.events.PatchsetCreated;
 import hudson.Extension;
 import hudson.model.AutoCompletionCandidates;
+import hudson.model.Job;
 import hudson.model.ParameterValue;
 import hudson.model.RootAction;
 import hudson.security.Permission;
@@ -615,12 +620,10 @@ public class ManualTriggerAction implements RootAction {
             response.sendRedirect2(".");
         } else {
             logger.debug("Something to build.");
-            TriggerMonitor monitor = new TriggerMonitor();
-            logger.trace("Putting monitor into session.");
-            session.setAttribute(SESSION_TRIGGER_MONITOR, monitor);
             logger.trace("Calling to index the search result.");
             HashMap<String, JSONObject> indexed = indexResult(result);
-            logger.debug("Creating and triggering events.");
+            logger.debug("Creating and checking events.");
+            List<ManualPatchsetCreated> events = new ArrayList<>();
             for (String rowId : selectedRows) {
                 ManualPatchsetCreated event = findAndCreatePatchSetEvent(rowId, indexed);
                 logger.debug("Created event: {}", event);
@@ -628,10 +631,22 @@ public class ManualTriggerAction implements RootAction {
                     if (event.getProvider() == null || event.getProvider().getName() == null) {
                         event.setProvider(createProviderFromGerritServer(selectedServer));
                     }
-                    monitor.add(event);
-                    logger.trace("Triggering event: {}", event);
-                    triggerEvent(event);
+                    if (!hasEventListenerFor(event)) {
+                        logger.debug("No Jenkins job listens for event: {}", event);
+                        session.setAttribute(SESSION_BUILD_ERROR, Messages.ErrorNoListenerForPatchSet());
+                        response.sendRedirect2(".");
+                        return;
+                    }
+                    events.add(event);
                 }
+            }
+            TriggerMonitor monitor = new TriggerMonitor();
+            logger.trace("Putting monitor into session.");
+            session.setAttribute(SESSION_TRIGGER_MONITOR, monitor);
+            for (ManualPatchsetCreated event : events) {
+                monitor.add(event);
+                logger.trace("Triggering event: {}", event);
+                triggerEvent(event);
             }
             logger.debug("Sending redirect.");
             response.sendRedirect2(".");
@@ -777,6 +792,106 @@ public class ManualTriggerAction implements RootAction {
         } else {
             return new Provider();
         }
+    }
+
+    /**
+     * Returns the row IDs in the search result that have at least one registered Jenkins job
+     * listener whose GerritTrigger would accept a manual PatchsetCreated event.
+     * Used by index.jelly to show trigger controls only for rows that can trigger something.
+     *
+     * @param result the current search result.
+     * @param serverName the selected Gerrit server.
+     * @return the triggerable row IDs.
+     */
+    @SuppressWarnings("unused") //called from jelly
+    public Set<String> getTriggerableRowIds(List<JSONObject> result, String serverName) {
+        Jenkins.get().checkPermission(PluginImpl.MANUAL_TRIGGER);
+        Set<String> triggerable = new LinkedHashSet<>();
+        if (result == null || serverName == null) {
+            return triggerable;
+        }
+        List<EventListener> listeners = getJobEventListeners();
+        if (listeners.isEmpty()) {
+            return triggerable;
+        }
+        Provider provider = createProviderFromGerritServer(serverName);
+        String userName = Jenkins.getAuthentication2().getName();
+        for (JSONObject res : result) {
+            if (res == null || res.has("type")) {
+                continue;
+            }
+            JSONArray patchSets = res.optJSONArray("patchSets");
+            if (patchSets == null) {
+                continue;
+            }
+            for (Object obj : patchSets) {
+                if (!(obj instanceof JSONObject patch)) {
+                    continue;
+                }
+                ManualPatchsetCreated event = new ManualPatchsetCreated(res, patch, userName);
+                event.setProvider(provider);
+                if (hasEventListenerFor(event, listeners)) {
+                    triggerable.add(generateTheId(res, patch));
+                }
+            }
+        }
+        return triggerable;
+    }
+
+    /**
+     * Checks whether at least one registered job event listener would trigger on the event.
+     *
+     * @param event the manual patch-set event.
+     * @return true if at least one listener matches.
+     */
+    @Restricted(NoExternalUse.class)
+    boolean hasEventListenerFor(ManualPatchsetCreated event) {
+        return hasEventListenerFor(event, getJobEventListeners());
+    }
+
+    /**
+     * Checks whether at least one of the provided listeners has a GerritTrigger that accepts the event.
+     *
+     * @param event the manual patch-set event.
+     * @param listeners the job event listeners.
+     * @return true if at least one listener matches.
+     */
+    private static boolean hasEventListenerFor(ManualPatchsetCreated event, List<EventListener> listeners) {
+        for (EventListener listener : listeners) {
+            Job<?, ?> job = Jenkins.get().getItemByFullName(listener.getJob(), Job.class);
+            if (job == null || !job.isBuildable()) {
+                continue;
+            }
+            GerritTrigger trigger = GerritTrigger.getTrigger(job);
+            if (trigger != null && trigger.isInteresting(event)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Returns the registered job-specific Gerrit event listeners from the active Gerrit handler.
+     *
+     * @return the job event listeners.
+     */
+    private static List<EventListener> getJobEventListeners() {
+        GerritHandler handler;
+        try {
+            handler = PluginImpl.getHandler_();
+        } catch (IllegalStateException ex) {
+            return new ArrayList<>();
+        }
+        if (handler == null) {
+            return new ArrayList<>();
+        }
+        List<EventListener> listeners = new ArrayList<>();
+        for (GerritEventListener listener : handler.getGerritEventListenersView()) {
+            if (listener instanceof EventListener jobListener) {
+                listeners.add(jobListener);
+            }
+        }
+        return listeners;
     }
 
     /**

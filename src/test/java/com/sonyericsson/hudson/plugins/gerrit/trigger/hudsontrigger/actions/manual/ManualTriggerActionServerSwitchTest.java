@@ -55,9 +55,11 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -190,6 +192,17 @@ class ManualTriggerActionServerSwitchTest {
     private static String rowId(JSONObject change) {
         return new ManualTriggerAction().generateTheId(
                 change, change.getJSONArray("patchSets").getJSONObject(0));
+    }
+
+    /**
+     * Creates an action with a matching event listener stubbed for build selection tests.
+     *
+     * @return the action.
+     */
+    private static ManualTriggerAction actionWithListener() {
+        ManualTriggerAction action = spy(new ManualTriggerAction());
+        doReturn(true).when(action).hasEventListenerFor(any(ManualPatchsetCreated.class));
+        return action;
     }
 
     /**
@@ -513,7 +526,7 @@ class ManualTriggerActionServerSwitchTest {
         try (MockedStatic<PluginImpl> plugin = mockStatic(PluginImpl.class)) {
             plugin.when(() -> PluginImpl.getServer_("serverB")).thenReturn(serverB);
 
-            new ManualTriggerAction().doBuild("someId[]", request, response);
+            actionWithListener().doBuild("someId[]", request, response);
         }
 
         assertEquals(Messages.ErrorSearchResultsOutdated(), attributes.get("error_build"));
@@ -534,7 +547,7 @@ class ManualTriggerActionServerSwitchTest {
         try (MockedStatic<PluginImpl> plugin = mockStatic(PluginImpl.class)) {
             plugin.when(() -> PluginImpl.getServer_("serverA")).thenReturn(serverA);
 
-            new ManualTriggerAction().doBuild("someId[]", request, response);
+            actionWithListener().doBuild("someId[]", request, response);
         }
 
         assertEquals(Messages.ErrorSearchResultsOutdated(), attributes.get("error_build"));
@@ -559,7 +572,7 @@ class ManualTriggerActionServerSwitchTest {
         try (MockedStatic<PluginImpl> plugin = mockStatic(PluginImpl.class)) {
             plugin.when(() -> PluginImpl.getServer_("serverA")).thenReturn(serverA);
 
-            new ManualTriggerAction().doBuild(null, request, response);
+            actionWithListener().doBuild(null, request, response);
         }
 
         ArgumentCaptor<ManualPatchsetCreated> captor = ArgumentCaptor.forClass(ManualPatchsetCreated.class);
@@ -591,7 +604,7 @@ class ManualTriggerActionServerSwitchTest {
         try (MockedStatic<PluginImpl> plugin = mockStatic(PluginImpl.class)) {
             plugin.when(() -> PluginImpl.getServer_("serverA")).thenReturn(serverA);
 
-            new ManualTriggerAction().doBuild(firstRow, request, response);
+            actionWithListener().doBuild(firstRow, request, response);
         }
 
         ArgumentCaptor<ManualPatchsetCreated> captor = ArgumentCaptor.forClass(ManualPatchsetCreated.class);
@@ -620,7 +633,7 @@ class ManualTriggerActionServerSwitchTest {
         try (MockedStatic<PluginImpl> plugin = mockStatic(PluginImpl.class)) {
             plugin.when(() -> PluginImpl.getServer_("serverA")).thenReturn(serverA);
 
-            new ManualTriggerAction().doBuild(firstRow + "[]" + secondRow, request, response);
+            actionWithListener().doBuild(firstRow + "[]" + secondRow, request, response);
         }
 
         verify(serverA, times(2)).triggerEvent(any(ManualPatchsetCreated.class));
@@ -645,13 +658,39 @@ class ManualTriggerActionServerSwitchTest {
         try (MockedStatic<PluginImpl> plugin = mockStatic(PluginImpl.class)) {
             plugin.when(() -> PluginImpl.getServer_("serverA")).thenReturn(serverA);
 
-            new ManualTriggerAction().doBuild(null, request, response);
+            actionWithListener().doBuild(null, request, response);
         }
 
         verify(serverA).triggerEvent(any(ManualPatchsetCreated.class));
         TriggerMonitor monitor = (TriggerMonitor)attributes.get("trigger_monitor");
         assertNotNull(monitor);
         assertEquals(1, monitor.getEvents().size());
+        verify(response).sendRedirect2(".");
+    }
+
+    /**
+     * Tests that build rejects a row with no registered job event listener.
+     *
+     * @throws Exception if so.
+     */
+    @Test
+    void testDoBuildRejectsRowWithoutListener() throws Exception {
+        GerritServer serverA = mockServer("serverA", true);
+        List<JSONObject> result = twoRowResult();
+        String firstRow = rowId(result.get(0));
+        Map<String, Object> attributes = new HashMap<>();
+        prepareBuildSession(attributes, result);
+        HttpSession session = mockSession(attributes);
+        StaplerRequest2 request = mockRequest(session);
+        StaplerResponse2 response = mock(StaplerResponse2.class);
+        try (MockedStatic<PluginImpl> plugin = mockStatic(PluginImpl.class)) {
+            plugin.when(() -> PluginImpl.getServer_("serverA")).thenReturn(serverA);
+
+            new ManualTriggerAction().doBuild(firstRow, request, response);
+        }
+
+        assertEquals(Messages.ErrorNoListenerForPatchSet(), attributes.get("error_build"));
+        verify(serverA, never()).triggerEvent(any(ManualPatchsetCreated.class));
         verify(response).sendRedirect2(".");
     }
 
@@ -670,7 +709,7 @@ class ManualTriggerActionServerSwitchTest {
         try (MockedStatic<PluginImpl> plugin = mockStatic(PluginImpl.class)) {
             plugin.when(() -> PluginImpl.getServer_("serverA")).thenReturn(serverA);
 
-            new ManualTriggerAction().doBuild(null, request, response);
+            actionWithListener().doBuild(null, request, response);
         }
 
         assertEquals(Messages.ErrorSelectSomethingToBuild(), attributes.get("error_build"));

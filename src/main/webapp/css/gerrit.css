@@ -435,6 +435,15 @@ body:has(.gt-manual-trigger) #main-panel {
   padding-right: 2px!important;
 }
 
+.gt-search__no-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  color: var(--text-color-secondary);
+  cursor: default;
+}
+
 .gt-search__row-actions {
   display: inline-flex;
   align-items: center;

@@ -86,6 +86,7 @@
                     <j:set var="result" value="${request2.session.getAttribute('result')}"/>
                     <j:set var="resultServer" value="${request2.session.getAttribute('result_server')}"/>
                     <j:if test="${!empty(result) and resultServer == selectedServer}">
+                        <j:set var="triggerableRowIds" value="${it.getTriggerableRowIds(result, selectedServer)}"/>
                         <j:if test="${!empty(request2.session.getAttribute('error_build'))}">
                             <f:block>
                                 <p class="error">
@@ -189,22 +190,33 @@
                                                                 </button>
                                                             </td>
                                                             <td class="gt-table_cell--tight">
-                                                                <div class="gt-search__row-actions">
-                                                                    <button type="submit"
-                                                                            name="selectedIds"
-                                                                            value="${theId}"
-                                                                            class="jenkins-button jenkins-button--tertiary gt-search__trigger"
-                                                                            aria-label="${%TriggerPatchset}"
-                                                                            title="${%TriggerPatchset}">
-                                                                        <l:icon src="symbol-gerrit-retrigger plugin-gerrit-trigger" class="icon-sm"/>
-                                                                    </button>
-                                                                    <f:checkbox name="selectedRow"
-                                                                                value="${theId}"
-                                                                                id="check${theId}"
-                                                                                class="gt-search__checkbox"
-                                                                                tooltip="${%SelectPatchset}"
-                                                                    />
-                                                                </div>
+                                                                <j:choose>
+                                                                    <j:when test="${triggerableRowIds.contains(theId)}">
+                                                                        <div class="gt-search__row-actions">
+                                                                            <button type="submit"
+                                                                                    name="selectedIds"
+                                                                                    value="${theId}"
+                                                                                    class="jenkins-button jenkins-button--tertiary gt-search__trigger"
+                                                                                    aria-label="${%TriggerPatchset}"
+                                                                                    title="${%TriggerPatchset}">
+                                                                                <l:icon src="symbol-gerrit-retrigger plugin-gerrit-trigger" class="icon-sm"/>
+                                                                            </button>
+                                                                            <f:checkbox name="selectedRow"
+                                                                                        value="${theId}"
+                                                                                        id="check${theId}"
+                                                                                        class="gt-search__checkbox"
+                                                                                        tooltip="${%SelectPatchset}"
+                                                                            />
+                                                                        </div>
+                                                                    </j:when>
+                                                                    <j:otherwise>
+                                                                        <span class="gt-search__no-trigger"
+                                                                              title="${%NoTriggerListener}"
+                                                                              aria-label="${%NoTriggerListener}">
+                                                                            <l:icon src="symbol-notifications-off-outline plugin-ionicons-api" class="icon-sm"/>
+                                                                        </span>
+                                                                    </j:otherwise>
+                                                                </j:choose>
                                                             </td>
                                                             <j:set var="changeUrlParam" value="${it.getChangeUrlParamForPatchSet(res, patch, selectedServer)}"/>
                                                             <td>
