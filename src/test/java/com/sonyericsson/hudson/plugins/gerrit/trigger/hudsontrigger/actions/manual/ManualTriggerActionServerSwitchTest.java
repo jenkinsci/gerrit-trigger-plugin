@@ -31,16 +31,17 @@ import com.sonyericsson.hudson.plugins.gerrit.trigger.events.ManualPatchsetCreat
 import com.sonyericsson.hudson.plugins.gerrit.trigger.mock.Setup;
 import com.sonymobile.tools.gerrit.gerritevents.GerritQueryHandler;
 import jakarta.servlet.http.HttpSession;
+import jenkins.model.Jenkins;
 import net.sf.json.JSONArray;
 import net.sf.json.JSONObject;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.jvnet.hudson.test.JenkinsRule;
-import org.jvnet.hudson.test.junit.jupiter.WithJenkins;
 import org.kohsuke.stapler.StaplerRequest2;
 import org.kohsuke.stapler.StaplerResponse2;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
+import org.springframework.security.core.Authentication;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -67,22 +68,29 @@ import static org.mockito.Mockito.when;
 /**
  * Tests server selection state, search result ownership and build guards in {@link ManualTriggerAction}.
  */
-@WithJenkins
 class ManualTriggerActionServerSwitchTest {
 
-    /**
-     * Running test in Jenkins.
-     */
-    private JenkinsRule j;
+    private MockedStatic<Jenkins> jenkinsStatic;
 
     /**
-     * Sets up the Jenkins rule.
-     *
-     * @param rule the Jenkins rule.
+     * Sets up a mocked Jenkins instance so the tests run without JenkinsRule.
      */
     @BeforeEach
-    void setUp(JenkinsRule rule) {
-        j = rule;
+    void setUp() {
+        Jenkins jenkins = mock(Jenkins.class);
+        Authentication authentication = mock(Authentication.class);
+        when(authentication.getName()).thenReturn("testUser");
+        jenkinsStatic = mockStatic(Jenkins.class);
+        jenkinsStatic.when(Jenkins::get).thenReturn(jenkins);
+        jenkinsStatic.when(Jenkins::getAuthentication2).thenReturn(authentication);
+    }
+
+    /**
+     * Closes the static Jenkins mock.
+     */
+    @AfterEach
+    void tearDown() {
+        jenkinsStatic.close();
     }
 
     /**

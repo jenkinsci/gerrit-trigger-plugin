@@ -281,6 +281,26 @@ class ManualTriggerActionApprovalTest {
         assertTrue(monitor.getAttribute("class").contains("gt-trigger-monitor--empty"));
         assertNull(page.getFirstByXPath(
                 "//table[@name='searchResultTable']/thead//th[normalize-space(.)='Trigger']"));
+        List<DomElement> rows = page.getByXPath(
+                "//table[@name='searchResultTable']/tbody/tr[not(contains(@class,'gDetails'))]");
+        assertEquals(EXPECTED_RESULT_ROWS, rows.size());
+        for (DomElement row : rows) {
+            List<DomElement> triggers = row.getByXPath(".//button[@name='selectedIds']");
+            List<DomElement> checkboxes = row.getByXPath(".//input[@name='selectedRow']");
+            List<DomElement> noTrigger = row.getByXPath(
+                    ".//span[contains(@class,'gt-search__no-trigger')]");
+            if ("project".equals(row.getAttribute("data-project"))) {
+                assertEquals(1, triggers.size());
+                assertEquals(1, checkboxes.size());
+                assertTrue(noTrigger.isEmpty());
+            } else {
+                assertTrue(triggers.isEmpty());
+                assertTrue(checkboxes.isEmpty());
+                assertEquals(1, noTrigger.size());
+                assertFalse(noTrigger.get(0).getAttribute("title").isEmpty());
+                assertTrue(noTrigger.get(0).asXml().contains("icon-sm"));
+            }
+        }
     }
 
     /**
@@ -324,46 +344,6 @@ class ManualTriggerActionApprovalTest {
         assertTrue(triggered.getByXPath(
                 "//div[contains(@class,'gt-top-area')]//*[@id='triggerMonitor']"
                         + "/following::form[@name='theSearch']").size() > 0);
-    }
-
-    /**
-     * Tests that rows without a matching GerritTrigger listener hide trigger and selection controls.
-     *
-     * @throws Exception if so.
-     */
-    @Test
-    void testRowsWithoutListenerHideTriggerAndSelectionControls() throws Exception {
-        createMatchingJob();
-        JenkinsRule.WebClient client = j.createWebClient();
-        client.getOptions().setJavaScriptEnabled(false);
-        WebRequest request = new WebRequest(
-                new URL(j.getURL(), "gerrit_manual_trigger/gerritSearch"), HttpMethod.POST);
-        request.setRequestParameters(List.of(
-                new NameValuePair("queryString", "status:open"),
-                new NameValuePair("selectedServer", gerritServerName),
-                new NameValuePair("allPatchSets", "false")));
-        HtmlPage page = (HtmlPage)client.getPage(client.addCrumb(request));
-
-        List<DomElement> rows = page.getByXPath(
-                "//table[@name='searchResultTable']/tbody/tr[not(contains(@class,'gDetails'))]");
-        assertEquals(EXPECTED_RESULT_ROWS, rows.size());
-        for (DomElement row : rows) {
-            List<DomElement> triggers = row.getByXPath(".//button[@name='selectedIds']");
-            List<DomElement> checkboxes = row.getByXPath(".//input[@name='selectedRow']");
-            List<DomElement> noTrigger = row.getByXPath(
-                    ".//span[contains(@class,'gt-search__no-trigger')]");
-            if ("project".equals(row.getAttribute("data-project"))) {
-                assertEquals(1, triggers.size());
-                assertEquals(1, checkboxes.size());
-                assertTrue(noTrigger.isEmpty());
-            } else {
-                assertTrue(triggers.isEmpty());
-                assertTrue(checkboxes.isEmpty());
-                assertEquals(1, noTrigger.size());
-                assertFalse(noTrigger.get(0).getAttribute("title").isEmpty());
-                assertTrue(noTrigger.get(0).asXml().contains("icon-sm"));
-            }
-        }
     }
 
     /**

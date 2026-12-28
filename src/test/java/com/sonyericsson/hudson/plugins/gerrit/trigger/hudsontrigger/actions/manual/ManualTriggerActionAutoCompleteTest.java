@@ -28,17 +28,20 @@ import com.sonyericsson.hudson.plugins.gerrit.trigger.PluginImpl;
 import com.sonyericsson.hudson.plugins.gerrit.trigger.config.IGerritHudsonTriggerConfig;
 import hudson.model.AutoCompletionCandidates;
 import jakarta.servlet.http.HttpSession;
+import jenkins.model.Jenkins;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.jvnet.hudson.test.JenkinsRule;
-import org.jvnet.hudson.test.junit.jupiter.WithJenkins;
 import org.kohsuke.stapler.StaplerRequest2;
 import org.mockito.MockedStatic;
+import org.springframework.security.access.AccessDeniedException;
 
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
@@ -47,22 +50,27 @@ import static org.mockito.Mockito.when;
  * Tests {@link ManualTriggerAction#doAutoCompleteQuery(String, String, StaplerRequest2)}
  * and {@link ManualTriggerAction#getSearchHelpUrl(String)}.
  */
-@WithJenkins
 class ManualTriggerActionAutoCompleteTest {
 
-    /**
-     * Running test in Jenkins.
-     */
-    private JenkinsRule j;
+    private MockedStatic<Jenkins> jenkinsStatic;
+    private Jenkins jenkins;
 
     /**
-     * Sets up the Jenkins rule.
-     *
-     * @param rule the Jenkins rule.
+     * Sets up a mocked Jenkins instance so the tests run without JenkinsRule.
      */
     @BeforeEach
-    void setUp(JenkinsRule rule) {
-        j = rule;
+    void setUp() {
+        jenkins = mock(Jenkins.class);
+        jenkinsStatic = mockStatic(Jenkins.class);
+        jenkinsStatic.when(Jenkins::get).thenReturn(jenkins);
+    }
+
+    /**
+     * Closes the static Jenkins mock.
+     */
+    @AfterEach
+    void tearDown() {
+        jenkinsStatic.close();
     }
 
     /**
@@ -201,6 +209,19 @@ class ManualTriggerActionAutoCompleteTest {
 
             assertTrue(candidates.getValues().isEmpty());
         }
+    }
+
+    /**
+     * Tests that the Jelly helper methods enforce the manual trigger permission.
+     */
+    @Test
+    void testHelpersCheckPermission() {
+        doThrow(new AccessDeniedException("denied"))
+                .when(jenkins).checkPermission(PluginImpl.MANUAL_TRIGGER);
+        ManualTriggerAction action = new ManualTriggerAction();
+
+        assertThrows(AccessDeniedException.class, () -> action.getSearchHelpUrl("testServer"));
+        assertThrows(AccessDeniedException.class, () -> action.getSelectedServer(null));
     }
 
     /**
