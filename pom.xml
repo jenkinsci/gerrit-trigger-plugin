@@ -55,8 +55,9 @@
 
     <properties>
         <!-- https://www.jenkins.io/doc/developer/plugin-development/choosing-jenkins-baseline/ -->
-        <jenkins.baseline>2.555</jenkins.baseline>
-        <jenkins.version>${jenkins.baseline}.3</jenkins.version>
+        <jenkins.baseline>2.592</jenkins.baseline>
+        <!-- 2.596 has the annotations card -->
+        <jenkins.version>2.596</jenkins.version>
         <revision>3</revision>
         <changelist>999999-SNAPSHOT</changelist>
         <gitHubRepo>jenkinsci/${project.artifactId}-plugin</gitHubRepo>
@@ -290,12 +291,12 @@
             <dependency>
                 <groupId>org.json</groupId>
                 <artifactId>json</artifactId>
-                <version>20260814</version>
+                <version>20261213</version>
             </dependency>
             <dependency>
                 <groupId>io.jenkins.tools.bom</groupId>
                 <artifactId>bom-${jenkins.baseline}.x</artifactId>
-                <version>7499.v83b_a_de8d2a_25</version>
+                <version>7583.vcc321db_c34c1</version>
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
