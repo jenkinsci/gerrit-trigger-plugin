@@ -53,11 +53,6 @@ public final class StringUtil {
     private static final Pattern QUOTES_PATTERN = Pattern.compile("\"");
 
     /**
-     * The base URL of the plugin images.
-     */
-    public static final String PLUGIN_IMAGES_URL = PLUGIN_URL + "images/";
-
-    /**
      * The base URL of the plugin javascripts.
      */
     public static final String PLUGIN_JS_URL = PLUGIN_URL + "js/";
@@ -95,17 +90,6 @@ public final class StringUtil {
         str.append("/").append(number);
         str.append("/").append(event.getPatchSet().getNumber());
         return str.toString();
-    }
-
-    /**
-     * Gets the path to the provided image inside this plugin.
-     * The path returned is "compliant" with what for example {@link hudson.model.Action#getIconFileName()} expects.
-     * @param imageName the fileName of the image.
-     * @return the full path to the image.
-     * @see #PLUGIN_IMAGES_URL
-     */
-    public static String getPluginImageUrl(String imageName) {
-        return PLUGIN_IMAGES_URL + imageName;
     }
 
     /**
