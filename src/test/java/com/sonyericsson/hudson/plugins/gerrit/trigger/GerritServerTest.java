@@ -189,16 +189,19 @@ public class GerritServerTest {
     }
 
     /**
-     * Tests that {@link GerritServer#getQueryHandler()} uses the REST handler when the REST API is enabled.
+     * Tests that {@link GerritServer#getQueryHandler()} uses the SSH handler when the REST API
+     * is enabled for reviews but the server still uses SSH events.
      */
     @Test
-    void testGetQueryHandlerUsesRestWhenRestApiEnabled() {
+    void testGetQueryHandlerUsesSshWhenOnlyRestApiEnabled() {
         IGerritHudsonTriggerConfig config = mock(IGerritHudsonTriggerConfig.class);
         when(config.isUseRestApi()).thenReturn(true);
         when(config.isUseHttpsPoller()).thenReturn(false);
         gerritServerOne.setConfig(config);
 
-        assertTrue(gerritServerOne.getQueryHandler() instanceof GerritRestQueryHandler);
+        GerritQueryHandler handler = gerritServerOne.getQueryHandler();
+        assertTrue(handler instanceof GerritQueryHandler);
+        assertFalse(handler instanceof GerritRestQueryHandler);
     }
 
     /**
